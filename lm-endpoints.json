@@ -1050,20 +1050,6 @@
             "nullable": false
           },
           {
-            "name": "display_name",
-            "type": "string",
-            "required": false,
-            "description": "Display name for the manual crypto asset. If omitted or `null`, clients may derive one from `institution_name` + `name`.",
-            "nullable": true
-          },
-          {
-            "name": "institution_name",
-            "type": "string",
-            "required": false,
-            "description": "Institution or wallet provider display name. If omitted or `null`, no institution name is set.",
-            "nullable": true
-          },
-          {
             "name": "balance",
             "type": "unknown",
             "required": true,
@@ -1076,6 +1062,20 @@
             "required": true,
             "description": "Cryptocurrency symbol to track. Must match the `symbol` of one of the supported cryptocurrencies returned by `GET /cryptocurrencies`.",
             "nullable": false
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "required": false,
+            "description": "Display name for the manual crypto asset. If omitted or `null`, clients may derive one from `institution_name` + `name`.",
+            "nullable": true
+          },
+          {
+            "name": "institution_name",
+            "type": "string",
+            "required": false,
+            "description": "Institution or wallet provider display name. If omitted or `null`, no institution name is set.",
+            "nullable": true
           }
         ]
       },
@@ -1702,20 +1702,6 @@
             "nullable": false
           },
           {
-            "name": "institution_name",
-            "type": "string",
-            "required": false,
-            "description": "Name of the institution holding the manual account. If omitted or `null`, no institution name is set.",
-            "nullable": true
-          },
-          {
-            "name": "display_name",
-            "type": "string",
-            "required": false,
-            "description": "Display name of the manual account. If omitted or `null`, it is derived from `institution_name` and `name`. An explicitly set display name must be unique for the budget account.",
-            "nullable": true
-          },
-          {
             "name": "type",
             "type": "string",
             "required": true,
@@ -1735,18 +1721,32 @@
             ]
           },
           {
-            "name": "subtype",
-            "type": "string",
-            "required": false,
-            "description": "Manual account subtype. If omitted or `null`, no subtype is set. Examples include retirement, checking, savings, and prepaid credit card.",
-            "nullable": true
-          },
-          {
             "name": "balance",
             "type": "unknown",
             "required": true,
             "description": "Numeric value of the current balance, up to four decimal places, of the account as a number or string. Do not include any special characters aside from a decimal point.",
             "nullable": false
+          },
+          {
+            "name": "institution_name",
+            "type": "string",
+            "required": false,
+            "description": "Name of the institution holding the manual account. If omitted or `null`, no institution name is set.",
+            "nullable": true
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "required": false,
+            "description": "Display name of the manual account. If omitted or `null`, it is derived from `institution_name` and `name`. An explicitly set display name must be unique for the budget account.",
+            "nullable": true
+          },
+          {
+            "name": "subtype",
+            "type": "string",
+            "required": false,
+            "description": "Manual account subtype. If omitted or `null`, no subtype is set. Examples include retirement, checking, savings, and prepaid credit card.",
+            "nullable": true
           },
           {
             "name": "balance_as_of",
@@ -3326,7 +3326,7 @@
             "name": "status",
             "type": "string",
             "required": false,
-            "description": "Status of the transaction, may be one of:\n- `reviewed`: User has reviewed the transaction, or it was automatically marked as reviewed due to reviewed recurring_item logic\n- `unreviewed`: User has not reviewed the transaction and it does not match any reviewed recurring_items.\n",
+            "description": "Status of the transaction, may be one of:\n- `reviewed`: User has reviewed the transaction, or it was automatically marked as reviewed due to reviewed recurring_item logic\n- `unreviewed`: User has not reviewed the transaction and it does not match any reviewed recurring_items. A rule that runs on update can override the supplied value. See the descriptions for [PUT /transactions/{id}](#tag/transactions/PUT/transactions/{id}) and [PUT /transactions](#tag/transactions-(bulk)/PUT/transactions).\n",
             "nullable": false,
             "enum": [
               "reviewed",
@@ -5260,20 +5260,6 @@
           "nullable": false
         },
         {
-          "name": "display_name",
-          "type": "string",
-          "required": false,
-          "description": "Display name for the manual crypto asset. If omitted or `null`, clients may derive one from `institution_name` + `name`.",
-          "nullable": true
-        },
-        {
-          "name": "institution_name",
-          "type": "string",
-          "required": false,
-          "description": "Institution or wallet provider display name. If omitted or `null`, no institution name is set.",
-          "nullable": true
-        },
-        {
           "name": "balance",
           "type": "unknown",
           "required": true,
@@ -5286,6 +5272,20 @@
           "required": true,
           "description": "Cryptocurrency symbol to track. Must match the `symbol` of one of the supported cryptocurrencies returned by `GET /cryptocurrencies`.",
           "nullable": false
+        },
+        {
+          "name": "display_name",
+          "type": "string",
+          "required": false,
+          "description": "Display name for the manual crypto asset. If omitted or `null`, clients may derive one from `institution_name` + `name`.",
+          "nullable": true
+        },
+        {
+          "name": "institution_name",
+          "type": "string",
+          "required": false,
+          "description": "Institution or wallet provider display name. If omitted or `null`, no institution name is set.",
+          "nullable": true
         }
       ]
     },
@@ -5906,20 +5906,6 @@
           "nullable": false
         },
         {
-          "name": "institution_name",
-          "type": "string",
-          "required": false,
-          "description": "Name of the institution holding the manual account. If omitted or `null`, no institution name is set.",
-          "nullable": true
-        },
-        {
-          "name": "display_name",
-          "type": "string",
-          "required": false,
-          "description": "Display name of the manual account. If omitted or `null`, it is derived from `institution_name` and `name`. An explicitly set display name must be unique for the budget account.",
-          "nullable": true
-        },
-        {
           "name": "type",
           "type": "string",
           "required": true,
@@ -5939,18 +5925,32 @@
           ]
         },
         {
-          "name": "subtype",
-          "type": "string",
-          "required": false,
-          "description": "Manual account subtype. If omitted or `null`, no subtype is set. Examples include retirement, checking, savings, and prepaid credit card.",
-          "nullable": true
-        },
-        {
           "name": "balance",
           "type": "unknown",
           "required": true,
           "description": "Numeric value of the current balance, up to four decimal places, of the account as a number or string. Do not include any special characters aside from a decimal point.",
           "nullable": false
+        },
+        {
+          "name": "institution_name",
+          "type": "string",
+          "required": false,
+          "description": "Name of the institution holding the manual account. If omitted or `null`, no institution name is set.",
+          "nullable": true
+        },
+        {
+          "name": "display_name",
+          "type": "string",
+          "required": false,
+          "description": "Display name of the manual account. If omitted or `null`, it is derived from `institution_name` and `name`. An explicitly set display name must be unique for the budget account.",
+          "nullable": true
+        },
+        {
+          "name": "subtype",
+          "type": "string",
+          "required": false,
+          "description": "Manual account subtype. If omitted or `null`, no subtype is set. Examples include retirement, checking, savings, and prepaid credit card.",
+          "nullable": true
         },
         {
           "name": "balance_as_of",
@@ -7524,7 +7524,7 @@
           "name": "status",
           "type": "string",
           "required": false,
-          "description": "Status of the transaction, may be one of:\n- `reviewed`: User has reviewed the transaction, or it was automatically marked as reviewed due to reviewed recurring_item logic\n- `unreviewed`: User has not reviewed the transaction and it does not match any reviewed recurring_items.\n",
+          "description": "Status of the transaction, may be one of:\n- `reviewed`: User has reviewed the transaction, or it was automatically marked as reviewed due to reviewed recurring_item logic\n- `unreviewed`: User has not reviewed the transaction and it does not match any reviewed recurring_items. A rule that runs on update can override the supplied value. See the descriptions for [PUT /transactions/{id}](#tag/transactions/PUT/transactions/{id}) and [PUT /transactions](#tag/transactions-(bulk)/PUT/transactions).\n",
           "nullable": false,
           "enum": [
             "reviewed",

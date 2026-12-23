@@ -9,7 +9,6 @@ const { computeFieldDivergence, resolveSchema } = require('../scripts/spec-field
 
 const root = path.join(__dirname, '..');
 const overrides = require('../overrides.json');
-const { endpoints } = require('../lm-endpoints.json');
 
 test('the generator fails, naming the operation, when an override has neither fields key', () => {
 	const broken = structuredClone(overrides);
@@ -33,24 +32,36 @@ test('the generator fails, naming the operation, when an override has neither fi
 	}
 });
 
-test('every spec operation has a reviewed override and no field divergence', () => {
+test('every override is comparable with the spec and nothing is excluded', () => {
+	// Only overrides.json is asserted on: spec drift is reported in the sync PR
+	// and must not fail the tests that run before that PR is opened.
 	assert.deepEqual(overrides.excludeOperationIds, []);
-	for (const endpoint of endpoints) {
-		const override = overrides.operations[endpoint.operationId];
-		assert.ok(override, endpoint.operationId);
-		assert.ok(override.fields || override.fieldsFromSpec, endpoint.operationId);
-		if (!override.fields) continue;
-		const handlerOnly = new Set(overrides.handlerOnlyFieldsByOperation[endpoint.operationId] || []);
-		assert.equal(computeFieldDivergence(endpoint, override, handlerOnly), null, endpoint.operationId);
+	for (const [operationId, override] of Object.entries(overrides.operations)) {
+		assert.ok(override.fields || override.fieldsFromSpec, operationId);
 	}
 });
 
 test('a new or dropped bulk update item property is reported as drift', () => {
-	const endpoint = structuredClone(endpoints.find((e) => e.operationId === 'updateTransactions'));
-	const items = endpoint.bodyProps[0].itemProps;
-	items.push({ name: 'brand_new', type: 'string', required: false, updatable: true });
-	items.splice(items.findIndex((f) => f.name === 'notes'), 1);
-	assert.deepEqual(computeFieldDivergence(endpoint, overrides.operations.updateTransactions, new Set()), {
+	const item = (name, extra = {}) => ({ name, type: 'string', required: false, ...extra });
+	const endpoint = {
+		params: [],
+		bodyProps: [
+			{
+				name: 'transactions',
+				itemProps: [
+					item('id', { required: true, updatable: false }),
+					item('to_base', { updatable: false }),
+					item('payee', { updatable: true }),
+					item('brand_new', { updatable: true }),
+				],
+			},
+		],
+	};
+	const override = {
+		bodyAdapter: overrides.operations.updateTransactions.bodyAdapter,
+		fields: { optional: [{ name: 'payee' }, { name: 'notes' }] },
+	};
+	assert.deepEqual(computeFieldDivergence(endpoint, override, new Set()), {
 		missingFromOverride: ['brand_new'],
 		staleInOverride: ['notes'],
 	});

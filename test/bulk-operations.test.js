@@ -5,6 +5,11 @@ const { LunchMoney } = require('../dist/nodes/LunchMoney/LunchMoney.node.js');
 
 const BASE = 'https://api.lunchmoney.dev/v2';
 
+// The generator takes the batch size from the spec, so the tests do too.
+const BATCH = require('../lm-endpoints.json')
+	.endpoints.find((e) => e.operationId === 'deleteTransactions')
+	.bodyProps.find((f) => f.name === 'ids').maxItems;
+
 // One parameter object per input item. `respond` answers each request.
 async function run(items, { continueOnFail = false, respond = () => ({}) } = {}) {
 	const requests = [];
@@ -71,9 +76,9 @@ const failRequest = (index, respond = () => ({})) => (request, n) => {
 
 for (const [count, sizes] of [
 	[1, [1]],
-	[500, [500]],
-	[501, [500, 1]],
-	[1001, [500, 500, 1]],
+	[BATCH, [BATCH]],
+	[BATCH + 1, [BATCH, 1]],
+	[2 * BATCH + 1, [BATCH, BATCH, 1]],
 ]) {
 	test(`Create in Bulk sends ${count} item(s) as ${sizes.length} request(s)`, async () => {
 		const { output, requests } = await run(
@@ -181,21 +186,21 @@ test('Create in Bulk refuses differing request-level options before sending', as
 });
 
 const badCases = [
-	['Create in Bulk', () => create(), () => create({ additionalFields: { custom_metadata: '{' } }), /Item 1000: Invalid JSON/],
-	['Update Many (ID)', (i) => update(i + 1), () => update('12a'), /Item 1000: Transaction ID must be a whole number, got "12a"/],
-	['Update Many (no field)', (i) => update(i + 1), () => update(5000, { notes: '' }), /Item 1000: No field to update/],
-	['Update Many (same ID)', (i) => update(i + 1), () => update(1), /Item 1000: Transaction ID 1 is already updated by item 0/],
-	['Delete Many', (i) => remove(i + 1), () => remove('3, 12a'), /Item 1000: Transaction ID must be a whole number, got " 12a"/],
+	['Create in Bulk', () => create(), () => create({ additionalFields: { custom_metadata: '{' } }), new RegExp(`Item ${2 * BATCH}: Invalid JSON`)],
+	['Update Many (ID)', (i) => update(i + 1), () => update('12a'), new RegExp(`Item ${2 * BATCH}: Transaction ID must be a whole number, got "12a"`)],
+	['Update Many (no field)', (i) => update(i + 1), () => update(5 * BATCH, { notes: '' }), new RegExp(`Item ${2 * BATCH}: No field to update`)],
+	['Update Many (same ID)', (i) => update(i + 1), () => update(1), new RegExp(`Item ${2 * BATCH}: Transaction ID 1 is already updated by item 0`)],
+	['Delete Many', (i) => remove(i + 1), () => remove('3, 12a'), new RegExp(`Item ${2 * BATCH}: Transaction ID must be a whole number, got " 12a"`)],
 ];
 
 for (const [label, good, bad, message] of badCases) {
 	test(`${label}: a bad item throws before the first request`, async () => {
-		const items = [...many(1000, good), bad()];
+		const items = [...many(2 * BATCH, good), bad()];
 		await assert.rejects(run(items), (error) => message.test(error.message) && error.requests.length === 0);
 	});
 
 	test(`${label}: with Continue On Fail the bad item errors and the rest are sent`, async () => {
-		const items = [...many(1000, good), bad()];
+		const items = [...many(2 * BATCH, good), bad()];
 		const { output, requests } = await run(items, {
 			continueOnFail: true,
 			respond: (request) =>
@@ -205,7 +210,7 @@ for (const [label, good, bad, message] of badCases) {
 		const errors = output.filter((o) => o.json.error);
 		assert.equal(errors.length, 1);
 		assert.match(errors[0].json.error, message);
-		assert.deepEqual(errors[0].pairedItem, { item: 1000 });
+		assert.deepEqual(errors[0].pairedItem, { item: 2 * BATCH });
 	});
 }
 
@@ -216,21 +221,21 @@ for (const [label, build, respond] of [
 ]) {
 	test(`${label}: a failed request stops the node`, async () => {
 		await assert.rejects(
-			run(many(1001, build), { respond: failRequest(1, respond) }),
+			run(many(2 * BATCH + 1, build), { respond: failRequest(1, respond) }),
 			(error) => error.requests.length === 2,
 		);
 	});
 
 	test(`${label}: with Continue On Fail a failed batch errors per item and later ones run`, async () => {
-		const { output, requests } = await run(many(1001, build), {
+		const { output, requests } = await run(many(2 * BATCH + 1, build), {
 			continueOnFail: true,
 			respond: failRequest(1, respond),
 		});
 		assert.equal(requests.length, 3);
 		const errors = output.filter((o) => o.json.error);
-		assert.equal(errors.length, 500);
-		assert.deepEqual(errors[0].pairedItem, { item: 500 });
-		assert.deepEqual(errors[499].pairedItem, { item: 999 });
+		assert.equal(errors.length, BATCH);
+		assert.deepEqual(errors[0].pairedItem, { item: BATCH });
+		assert.deepEqual(errors[BATCH - 1].pairedItem, { item: 2 * BATCH - 1 });
 		assert.ok(output.length > errors.length);
 	});
 }
@@ -260,14 +265,14 @@ test('Delete Many sends nothing for any value that is not a whole number', async
 });
 
 test('Delete Many never reports an item deleted when one of its IDs was not', async () => {
-	const ids = many(501, (i) => i + 1);
-	const { output } = await run([remove(ids.slice(0, 499)), remove([500, 501])], {
+	const ids = many(BATCH + 1, (i) => i + 1);
+	const { output } = await run([remove(ids.slice(0, BATCH - 1)), remove([BATCH, BATCH + 1])], {
 		continueOnFail: true,
 		respond: failRequest(1),
 	});
 	assert.equal(output[0].json.deleted, true);
 	assert.equal(output[1].json.deleted, undefined);
-	assert.match(output[1].json.error, /already deleted from this item: 500/);
+	assert.match(output[1].json.error, new RegExp(`already deleted from this item: ${BATCH}`));
 });
 
 test('Update Many has the Update handling without update_balance, and keeps null', async () => {

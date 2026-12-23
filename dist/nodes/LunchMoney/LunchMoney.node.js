@@ -116,6 +116,8 @@ class LunchMoney {
                                 throw new Error('Invalid JSON in "Supported Currencies"');
                             }
                         }
+                        if (Array.isArray(additionalFields.supported_currencies) && additionalFields.supported_currencies.length === 0)
+                            delete additionalFields.supported_currencies;
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];

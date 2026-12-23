@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const { computeFieldDivergence, resolveSchema } = require('../scripts/spec-fields');
+const { computeFieldDivergence, extractBodyProps, fillSpecOptions, resolveSchema } = require('../scripts/spec-fields');
+const { diffEndpoints, formatChangedEndpoint } = require('../scripts/summarize-changes');
 
 const root = path.join(__dirname, '..');
 const overrides = require('../overrides.json');
@@ -65,6 +66,58 @@ test('a new or dropped bulk update item property is reported as drift', () => {
 		missingFromOverride: ['brand_new'],
 		staleInOverride: ['notes'],
 	});
+});
+
+test('an options field whose spec list or field is gone becomes text and is reported as drift', () => {
+	const override = { fields: { optional: [{ name: 'currency', type: 'options' }] } };
+	const withSpec = (bodyProps) => ({ params: [], bodyProps });
+	const field = { name: 'currency', type: 'string', required: false };
+
+	const listed = fillSpecOptions(withSpec([{ ...field, enum: ['usd'] }]), override);
+	assert.deepEqual(listed.optional, [{ name: 'currency', type: 'options', options: ['usd'] }]);
+
+	const unlisted = withSpec([field]);
+	assert.deepEqual(fillSpecOptions(unlisted, override).optional, [{ name: 'currency', type: 'string' }]);
+	assert.deepEqual(computeFieldDivergence(unlisted, override, new Set()).enumMismatch, ['currency']);
+
+	const gone = withSpec([]);
+	assert.deepEqual(fillSpecOptions(gone, override).optional, [{ name: 'currency', type: 'string' }]);
+	assert.deepEqual(computeFieldDivergence(gone, override, new Set()).staleInOverride, ['currency']);
+});
+
+test('the sync summary names added and removed allowed values', () => {
+	const endpoint = (values, itemValues, nested) => ({
+		operationId: 'op',
+		method: 'PUT',
+		path: '/op',
+		params: [],
+		bodyProps: [
+			{ name: 'currency', enum: values },
+			{ name: 'currencies', itemEnum: itemValues },
+			{ name: 'transactions', itemProps: [{ name: 'status', enum: nested }] },
+		],
+	});
+	const before = endpoint(['usd', 'cad'], ['usd'], ['on']);
+	assert.deepEqual(diffEndpoints([before], [structuredClone(before)]).changed, []);
+
+	const { changed } = diffEndpoints([before], [endpoint(['usd', 'xyz'], ['usd', 'xyz'], ['on', 'off'])]);
+	assert.equal(changed.length, 1);
+	const text = formatChangedEndpoint(changed[0]);
+	assert.match(text, /`currency` values: added `xyz`; removed `cad`/);
+	assert.match(text, /`currencies` values: added `xyz`\n/);
+	assert.match(text, /`transactions\.status` values: added `off`\n/);
+
+	const [dropped] = diffEndpoints([before], [endpoint(undefined, ['usd'], ['on'])]).changed;
+	assert.match(formatChangedEndpoint(dropped), /`currency` values: the spec no longer limits them/);
+});
+
+test('allowed values on the entries of a list are kept', () => {
+	const schema = { properties: { currencies: { type: 'array', items: { $ref: '#/list' } } } };
+	const [field] = extractBodyProps(
+		{ requestBody: { content: { 'application/json': { schema } } } },
+		{ list: { type: 'string', enum: ['usd'] } },
+	);
+	assert.deepEqual(field.itemEnum, ['usd']);
 });
 
 test('allOf members merge their properties and required lists', () => {

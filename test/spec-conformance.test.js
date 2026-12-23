@@ -42,8 +42,13 @@ function differences(operationId, override, endpoint) {
 		if (!!field.required !== spec.required) {
 			found.push(`${operationId}.${spec.name}: required is ${!!field.required}, spec says ${spec.required}`);
 		}
-		const offered = field.type === 'options' ? field.options.map(({ value }) => value).sort() : null;
-		const allowed = spec.enum ? [...spec.enum].sort() : null;
+		const isList = ['options', 'multiOptions'].includes(field.type);
+		const offered = isList ? field.options.map(({ value }) => value).sort() : null;
+		const values = spec.enum || spec.itemEnum;
+		const allowed = values ? [...values].sort() : null;
+		if ((field.type === 'multiOptions') !== !!spec.itemEnum) {
+			found.push(`${operationId}.${spec.name}: is ${field.type}, spec ${spec.itemEnum ? 'takes' : 'does not take'} several values`);
+		}
 		if (JSON.stringify(offered) !== JSON.stringify(allowed)) {
 			found.push(`${operationId}.${spec.name}: offers ${JSON.stringify(offered)}, spec says ${JSON.stringify(allowed)}`);
 		}
@@ -57,6 +62,18 @@ test('every operation offers the spec fields, required flags and enum values', {
 		const override = overrides.operations[endpoint.operationId];
 		assert.ok(override, `${endpoint.operationId} has no entry in overrides.json`);
 		found.push(...differences(endpoint.operationId, override, endpoint));
+	}
+	assert.deepEqual(found, []);
+});
+
+test('overrides.json has no drift from the spec', { skip }, () => {
+	const found = [];
+	for (const endpoint of endpoints) {
+		const override = overrides.operations[endpoint.operationId];
+		if (!override.fields) continue;
+		const handlerOnly = new Set(overrides.handlerOnlyFieldsByOperation[endpoint.operationId] || []);
+		const divergence = computeFieldDivergence(endpoint, override, handlerOnly);
+		if (divergence) found.push({ operationId: endpoint.operationId, ...divergence });
 	}
 	assert.deepEqual(found, []);
 });

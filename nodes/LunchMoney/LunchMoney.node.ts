@@ -155,6 +155,7 @@ export class LunchMoney implements INodeType {
 						if (additionalFields.supported_currencies && typeof additionalFields.supported_currencies === 'string') {
 							try { additionalFields.supported_currencies = JSON.parse(additionalFields.supported_currencies as string); } catch { throw new Error('Invalid JSON in "Supported Currencies"'); }
 						}
+						if (Array.isArray(additionalFields.supported_currencies) && additionalFields.supported_currencies.length === 0) delete additionalFields.supported_currencies;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/me/account/settings`, body);

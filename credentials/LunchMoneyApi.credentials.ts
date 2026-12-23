@@ -8,7 +8,7 @@ import type {
 export class LunchMoneyApi implements ICredentialType {
 	name = 'lunchMoneyApi';
 	displayName = 'Lunch Money API';
-	documentationUrl = 'https://alpha.lunchmoney.dev/v2/docs';
+	documentationUrl = 'https://developers.lunchmoney.app/v2';
 
 	properties: INodeProperties[] = [
 		{
@@ -26,7 +26,7 @@ export class LunchMoneyApi implements ICredentialType {
 			type: 'boolean',
 			default: false,
 			description:
-				'Whether to use the static mock API server instead of the live API. Useful for testing without affecting real data.',
+				'Whether to use the static mock API server instead of the live API. Useful for testing without affecting real data. The mock accepts any token and the API Token above is sent to it, so enter a dummy token, not a real one.',
 		},
 	];
 
@@ -42,7 +42,7 @@ export class LunchMoneyApi implements ICredentialType {
 	test: ICredentialTestRequest = {
 		request: {
 			baseURL:
-				'={{$credentials.useMockServer ? "https://lm-v2-api-next-a7fabcab8e9a.herokuapp.com/v2" : "https://api.lunchmoney.dev/v2"}}',
+				'={{$credentials.useMockServer ? "https://mock.lunchmoney.dev/v2" : "https://api.lunchmoney.dev/v2"}}',
 			url: '/me',
 		},
 	};

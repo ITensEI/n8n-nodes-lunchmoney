@@ -520,6 +520,8 @@ function generateMainNode(resources) {
 		},
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
+		// n8n offers a node to agents only with this flag.
+		usableAsTool: true,
 		credentials: [
 			{
 				name: 'lunchMoneyApi',

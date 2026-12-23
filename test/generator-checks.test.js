@@ -33,6 +33,11 @@ test('the generator fails, naming the operation, when an override has neither fi
 	}
 });
 
+test('the node is offered to agents as a tool', () => {
+	const { LunchMoney } = require('../dist/nodes/LunchMoney/LunchMoney.node.js');
+	assert.equal(new LunchMoney().description.usableAsTool, true);
+});
+
 test('every override is comparable with the spec and nothing is excluded', () => {
 	// Only overrides.json is asserted on: spec drift is reported in the sync PR
 	// and must not fail the tests that run before that PR is opened.

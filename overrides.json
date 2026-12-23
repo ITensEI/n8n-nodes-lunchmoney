@@ -1,5 +1,5 @@
 {
-	"_comment": "Hand-reviewed contract for scripts/generate-node.js. Operation entries preserve stable n8n resource/value/name/action identities. A fields object preserves curated n8n UI metadata and is checked against the live spec; fieldsFromSpec keeps a reviewed operation's fields automatically derived from the spec. bodyAdapter describes deliberate request-shape translations. handlerOnlyFieldsByOperation lists n8n inputs consumed by special handler code instead of the generic request body/query builder. New spec operations without an entry fall back to best-effort derivation and are flagged in the sync PR for review.",
+	"_comment": "Hand-reviewed contract for scripts/generate-node.js. Operation entries preserve stable n8n resource/value/name/action identities. A fields object preserves curated n8n UI metadata and is checked against the live spec; An options field without its own options list gets the spec enum. topLevel shows an optional body field beside the required ones instead of under Additional Fields. fieldsFromSpec keeps a reviewed operation's fields automatically derived from the spec. bodyAdapter describes deliberate request-shape translations. handlerOnlyFieldsByOperation lists n8n inputs consumed by special handler code instead of the generic request body/query builder. New spec operations without an entry fall back to best-effort derivation and are flagged in the sync PR for review.",
 	"handlerOnlyFieldsByOperation": {
 		"deleteTransactionAttachment": ["fileId"],
 		"getTransactionAttachmentUrl": ["fileId"],
@@ -501,15 +501,16 @@
 						"type": "string",
 						"desc": "Numeric amount without currency symbol (e.g. 4.25 for $4.25). Negative for credits.",
 						"placeholder": "25.00"
-					},
+					}
+				],
+				"optional": [
 					{
 						"name": "payee",
 						"displayName": "Payee",
 						"type": "string",
-						"desc": "Payee or merchant name."
-					}
-				],
-				"optional": [
+						"desc": "Payee or merchant name. Not sent when empty.",
+						"topLevel": true
+					},
 					{
 						"name": "original_name",
 						"displayName": "Original Payee Name",
@@ -519,9 +520,8 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
-						"desc": "Three-letter lowercase ISO 4217 currency code (e.g. \"usd\"). Defaults to the account primary currency.",
-						"placeholder": "usd"
+						"type": "options",
+						"desc": "Three-letter lowercase ISO 4217 currency code (e.g. \"usd\"). Defaults to the account primary currency."
 					},
 					{
 						"name": "category_id",
@@ -877,14 +877,14 @@
 					{
 						"name": "limit",
 						"displayName": "Limit",
-						"type": "string",
-						"desc": "Maximum number of transactions to return."
+						"type": "number",
+						"desc": "Max number of results to return"
 					},
 					{
 						"name": "offset",
 						"displayName": "Offset",
-						"type": "string",
-						"desc": "Number of records to skip for pagination."
+						"type": "number",
+						"desc": "Number of matching results to skip before returning results"
 					}
 				]
 			}
@@ -943,7 +943,7 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
+						"type": "options",
 						"desc": "Three-letter lowercase ISO 4217 currency code."
 					},
 					{
@@ -1301,9 +1301,8 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
-						"desc": "Three-letter currency code. Defaults to the account primary currency.",
-						"placeholder": "usd"
+						"type": "options",
+						"desc": "Three-letter currency code. Defaults to the account primary currency."
 					},
 					{
 						"name": "notes",
@@ -1337,8 +1336,6 @@
 							"cash",
 							"credit",
 							"investment",
-							"retirement",
-							"brokerage",
 							"other asset",
 							"other liability",
 							"loan",
@@ -1360,9 +1357,8 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
-						"desc": "Three-letter lowercase ISO 4217 currency code.",
-						"placeholder": "usd"
+						"type": "options",
+						"desc": "Three-letter lowercase ISO 4217 currency code."
 					},
 					{
 						"name": "institution_name",
@@ -1499,8 +1495,6 @@
 							"cash",
 							"credit",
 							"investment",
-							"retirement",
-							"brokerage",
 							"other asset",
 							"other liability",
 							"loan",
@@ -1525,7 +1519,7 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
+						"type": "options",
 						"desc": "New three-letter lowercase ISO 4217 currency code."
 					},
 					{
@@ -2134,7 +2128,7 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
+						"type": "options",
 						"desc": "Three-letter lowercase ISO 4217 currency code."
 					},
 					{

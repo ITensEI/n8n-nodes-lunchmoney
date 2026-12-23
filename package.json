@@ -27,7 +27,7 @@
 		"dev": "tsc --watch",
 		"generate": "node scripts/generate-node.js",
 		"lint": "eslint nodes credentials --ext .ts",
-		"test": "node --test test/spec-sync-fields.test.js test/transaction-pagination.test.js test/bulk-operations.test.js test/generator-checks.test.js test/api-errors.test.js test/id-lists.test.js",
+		"test": "node --test test/spec-sync-fields.test.js test/transaction-pagination.test.js test/bulk-operations.test.js test/generator-checks.test.js test/api-errors.test.js test/id-lists.test.js test/spec-conformance.test.js",
 		"prepublishOnly": "npm run build"
 	},
 	"files": [

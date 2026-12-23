@@ -224,7 +224,9 @@ class LunchMoney {
                         const body = {};
                         body.date = this.getNodeParameter('date', i);
                         body.amount = this.getNodeParameter('amount', i);
-                        body.payee = this.getNodeParameter('payee', i);
+                        const payee = this.getNodeParameter('payee', i, '');
+                        if (payee)
+                            body.payee = payee;
                         const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
                             try {
@@ -312,6 +314,7 @@ class LunchMoney {
                         }
                         else {
                             qs.limit = this.getNodeParameter('limit', i);
+                            qs.offset = this.getNodeParameter('offset', i, 0);
                             responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'GET', `/transactions`, {}, qs);
                         }
                         responseData = responseData.transactions || responseData;

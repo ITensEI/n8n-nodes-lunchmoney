@@ -142,6 +142,8 @@ function main() {
 			md += `- **${d.resourceKey}.${d.value}** (\`${d.operationId}\`)`;
 			if (d.missingFromOverride.length) md += ` - spec has \`${d.missingFromOverride.join(', ')}\` not in the node`;
 			if (d.staleInOverride.length) md += `${d.missingFromOverride.length ? ';' : ' -'} node has \`${d.staleInOverride.join(', ')}\` not in the spec`;
+			if (d.requiredMismatch) md += `; required flag differs on \`${d.requiredMismatch.join(', ')}\``;
+			if (d.enumMismatch) md += `; allowed values differ on \`${d.enumMismatch.join(', ')}\``;
 			md += '\n';
 		}
 		md += '\n';

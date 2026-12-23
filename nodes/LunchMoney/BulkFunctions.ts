@@ -174,8 +174,9 @@ export async function createInBulk(
 		const transaction: IDataObject = {
 			date: this.getNodeParameter('date', item) as string,
 			amount: this.getNodeParameter('amount', item) as string,
-			payee: this.getNodeParameter('payee', item) as string,
 		};
+		const payee = this.getNodeParameter('payee', item, '') as string;
+		if (payee) transaction.payee = payee;
 		const additionalFields = this.getNodeParameter('additionalFields', item, {}) as IDataObject;
 		Object.assign(transaction, transactionFields(additionalFields));
 		coerceNumericFields(transaction, options.numericFields);

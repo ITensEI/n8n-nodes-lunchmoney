@@ -133,6 +133,24 @@ function numericFieldsFor(endpoint, override) {
 	return numeric;
 }
 
+// An options field without its own list offers the spec's enum.
+function withSpecOptions(endpoint, override) {
+	const candidates = specFieldCandidates(endpoint, override);
+	const fill = (field) => {
+		if (field.type !== 'options' || field.options) return field;
+		const specField = candidates.find((candidate) => candidate.name === field.name);
+		if (!specField || !specField.enum) {
+			console.error(`ERROR: ${endpoint.operationId}.${field.name} has no options and the spec has no enum for it`);
+			process.exit(1);
+		}
+		return { ...field, options: specField.enum };
+	};
+	const fields = { ...override.fields };
+	if (fields.required) fields.required = fields.required.map(fill);
+	if (fields.optional) fields.optional = fields.optional.map(fill);
+	return fields;
+}
+
 const newOperations = [];
 const fieldDivergence = [];
 
@@ -176,7 +194,7 @@ for (const endpoint of endpoints) {
 	});
 
 	if (override && override.fields) {
-		FIELDS[resourceKey][value] = override.fields;
+		FIELDS[resourceKey][value] = withSpecOptions(endpoint, override);
 
 		const divergence = computeFieldDivergence(
 			endpoint,
@@ -311,9 +329,12 @@ function generateDescriptionFile(resourceKey) {
 	for (const op of resource.operations) {
 		const opFields = fields[op.value];
 		if (!opFields) continue;
-		const additionalFields = op.pagination
-			? (opFields.optional || []).filter((field) => !['limit', 'offset'].includes(field.name))
-			: opFields.optional;
+		const optional = opFields.optional || [];
+		// Limit and Offset are rendered beside Return All, and a topLevel field
+		// beside the required ones.
+		const additionalFields = optional.filter(
+			(field) => !field.topLevel && !(op.pagination && ['limit', 'offset'].includes(field.name)),
+		);
 
 		// Standard n8n pagination controls stay outside Additional Fields.
 		if (op.pagination) {
@@ -330,16 +351,13 @@ function generateDescriptionFile(resourceKey) {
 					},
 				},
 			};
-			const limit = {
-				displayName: 'Limit',
-				name: 'limit',
+			const pageField = (name, defaultValue, typeOptions) => ({
+				displayName: optional.find((field) => field.name === name).displayName,
+				name,
 				type: 'number',
-				default: op.pagination.defaultLimit,
-				description: 'Max number of results to return',
-				typeOptions: {
-					minValue: op.pagination.minimumLimit,
-					maxValue: op.pagination.pageSize,
-				},
+				default: defaultValue,
+				description: optional.find((field) => field.name === name).desc,
+				typeOptions,
 				displayOptions: {
 					show: {
 						resource: [resourceKey],
@@ -347,9 +365,15 @@ function generateDescriptionFile(resourceKey) {
 						returnAll: [false],
 					},
 				},
-			};
+			});
+			const limit = pageField('limit', op.pagination.defaultLimit, {
+				minValue: op.pagination.minimumLimit,
+				maxValue: op.pagination.pageSize,
+			});
+			const offset = pageField('offset', 0, { minValue: 0 });
 			code += `\t${JSON.stringify(returnAll, null, '\t').replace(/\n/g, '\n\t')},\n`;
 			code += `\t${JSON.stringify(limit, null, '\t').replace(/\n/g, '\n\t')},\n`;
+			code += `\t${JSON.stringify(offset, null, '\t').replace(/\n/g, '\n\t')},\n`;
 		}
 
 		// Required fields
@@ -358,6 +382,11 @@ function generateDescriptionFile(resourceKey) {
 				const prop = toFieldProp(withBatchSize({ ...f, required: true }, op), resourceKey, op.value);
 				code += `\t${JSON.stringify(prop, null, '\t').replace(/\n/g, '\n\t')},\n`;
 			}
+		}
+
+		for (const f of optional.filter((field) => field.topLevel)) {
+			const prop = toFieldProp(f, resourceKey, op.value);
+			code += `\t${JSON.stringify(prop, null, '\t').replace(/\n/g, '\n\t')},\n`;
 		}
 
 		if (op.bulkSwitch) {
@@ -379,7 +408,7 @@ function generateDescriptionFile(resourceKey) {
 		}
 
 		// Optional fields (in additional fields collection)
-		if (additionalFields && additionalFields.length > 0) {
+		if (additionalFields.length > 0) {
 			// Additional Fields collection
 			const collection = {
 				displayName: 'Additional Fields',
@@ -606,8 +635,13 @@ function generateOperationHandler(resourceKey, op) {
 	const paginationFields = op.pagination ? new Set(['limit', 'offset']) : new Set();
 	const bodyRequired = (opFields.required || []).filter((f) => !handlerOnlyFields.has(f.name));
 	const bodyOptional = (opFields.optional || []).filter(
-		(f) => !handlerOnlyFields.has(f.name) && !paginationFields.has(f.name),
+		(f) => !handlerOnlyFields.has(f.name) && !paginationFields.has(f.name) && !f.topLevel,
 	);
+	const bodyTopLevel = (opFields.optional || []).filter((f) => f.topLevel);
+	if (bodyTopLevel.length && (!['POST', 'PUT'].includes(op.method) || opFields._useQs)) {
+		console.error(`ERROR: ${op.opId} uses topLevel, which only operations with a JSON body support`);
+		process.exit(1);
+	}
 	const hasRequired = bodyRequired.length > 0;
 	const hasOptional = bodyOptional.length > 0;
 
@@ -729,6 +763,11 @@ function generateOperationHandler(resourceKey, op) {
 				}
 			}
 
+			for (const f of bodyTopLevel) {
+				code += `\t\t\t\t\t\tconst ${f.name} = this.getNodeParameter('${f.name}', i, '') as string;\n`;
+				code += `\t\t\t\t\t\tif (${f.name}) body.${f.name} = ${f.name};\n`;
+			}
+
 			if (hasOptional) {
 				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 				// Parse JSON fields in additionalFields
@@ -798,6 +837,7 @@ function generateOperationHandler(resourceKey, op) {
 				code += `\t\t\t\t\t\t\tresponseData = await lunchMoneyApiRequestAllItems.call(this, '${op.method}', \`${apiPath}\`, {}, qs, ${op.pagination.pageSize}, '${op.pagination.dataKey}');\n`;
 				code += `\t\t\t\t\t\t} else {\n`;
 				code += `\t\t\t\t\t\t\tqs.limit = this.getNodeParameter('limit', i) as number;\n`;
+				code += `\t\t\t\t\t\t\tqs.offset = this.getNodeParameter('offset', i, 0) as number;\n`;
 				code += `\t\t\t\t\t\t\tresponseData = await lunchMoneyApiRequest.call(this, '${op.method}', \`${apiPath}\`, {}, qs);\n`;
 				code += `\t\t\t\t\t\t}\n`;
 			} else {

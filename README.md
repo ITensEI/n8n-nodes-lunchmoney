@@ -22,7 +22,7 @@ Resources: User, Category, Transaction, Tag, Recurring Item, Budget, Manual Acco
 
 The operations follow the upstream spec and change as it does, so they are not listed here. To see the current set, open the node's **Operation** dropdown in n8n, or read `lm-endpoints.json` (every endpoint in the synced spec) and `.spec-version` (the spec version it was generated from).
 
-Transaction **Get Many** can return a selected limit or automatically retrieve every matching transaction across all available pages. **Return All** and **Limit** take the place of the API's `offset`.
+Transaction **Get Many** can return a selected limit or automatically retrieve every matching transaction across all available pages. With **Return All** off, **Limit** and **Offset** are sent as the API's `limit` and `offset`; with it on, the node does the paging itself.
 
 Transaction **Update Many** and **Delete Many** gather the input items and send up to 500 per request; transaction **Create** has a **Create in Bulk** option.
 

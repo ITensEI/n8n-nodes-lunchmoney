@@ -118,6 +118,18 @@ for (const [count, sizes] of [
 	});
 }
 
+for (const inBulk of [false, true]) {
+	test(`Create sends no payee when Payee is empty (in bulk: ${inBulk})`, async () => {
+		for (const payee of ['', null, undefined]) {
+			const { requests } = await run([create({ payee }, inBulk)]);
+			assert.equal(requests.length, 1);
+			assert.deepEqual(requests[0].body.transactions, [{ date: '2024-01-15', amount: '25.00' }]);
+		}
+		const { requests } = await run([create({ payee: 'Shop' }, inBulk)]);
+		assert.equal(requests[0].body.transactions[0].payee, 'Shop');
+	});
+}
+
 const everyOption = {
 	apply_rules: true,
 	skip_duplicates: false,

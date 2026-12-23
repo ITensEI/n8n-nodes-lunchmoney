@@ -119,6 +119,20 @@ function specFieldCandidates(endpoint, operationOverride = {}) {
 	return [...nonPathParams, ...bodyProps];
 }
 
+// Node options must be exactly the spec's enum. An options field without its own
+// list gets the values from the spec, so it cannot differ.
+function enumDiffers(specField, nodeField) {
+	const isOptions = nodeField.type === 'options';
+	if (!specField.enum) return isOptions;
+	if (!isOptions) return true;
+	if (!nodeField.options) return false;
+	const allowed = new Set(specField.enum);
+	return (
+		allowed.size !== new Set(nodeField.options).size ||
+		nodeField.options.some((value) => !allowed.has(value))
+	);
+}
+
 function computeFieldDivergence(endpoint, operationOverride, handlerOnlyFields) {
 	const candidates = specFieldCandidates(endpoint, operationOverride);
 	const overrideFields = [
@@ -138,9 +152,24 @@ function computeFieldDivergence(endpoint, operationOverride, handlerOnlyFields) 
 		)
 		.map((field) => field.name);
 
-	if (missingFromOverride.length === 0 && staleInOverride.length === 0) return null;
+	// Path parameters are compared only when the node field keeps the spec's name.
+	const byName = new Map(overrideFields.map((field) => [field.name, field]));
+	const requiredNames = new Set((operationOverride.fields.required || []).map((field) => field.name));
+	const comparable = [
+		...candidates,
+		...endpoint.params.filter((param) => param.in === 'path'),
+	].filter((field) => byName.has(field.name));
+	const requiredMismatch = comparable
+		.filter((field) => !!field.required !== requiredNames.has(field.name))
+		.map((field) => field.name);
+	const enumMismatch = comparable
+		.filter((field) => enumDiffers(field, byName.get(field.name)))
+		.map((field) => field.name);
 
-	return { missingFromOverride, staleInOverride };
+	const divergence = { missingFromOverride, staleInOverride };
+	if (requiredMismatch.length) divergence.requiredMismatch = requiredMismatch;
+	if (enumMismatch.length) divergence.enumMismatch = enumMismatch;
+	return Object.values(divergence).some((names) => names.length) ? divergence : null;
 }
 
 module.exports = {

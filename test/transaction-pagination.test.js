@@ -47,13 +47,14 @@ function createExecutionContext({ parameters, responses }) {
 	return { context, requests };
 }
 
-async function executeGetMany({ returnAll, limit = 1000, additionalFields = {}, responses }) {
+async function executeGetMany({ returnAll, limit = 1000, offset = 0, additionalFields = {}, responses }) {
 	const { context, requests } = createExecutionContext({
 		parameters: {
 			resource: 'transaction',
 			operation: 'getAll',
 			returnAll,
 			limit,
+			offset,
 			additionalFields,
 		},
 		responses,
@@ -63,7 +64,7 @@ async function executeGetMany({ returnAll, limit = 1000, additionalFields = {}, 
 	return { items, requests };
 }
 
-test('Transaction Get Many exposes Return All and a spec-bounded Limit field', () => {
+test('Transaction Get Many exposes Return All, a spec-bounded Limit and Offset', () => {
 	const properties = new LunchMoney().description.properties;
 	const returnAll = properties.find((property) => property.name === 'returnAll');
 	const limit = properties.find((property) => property.name === 'limit');
@@ -99,6 +100,27 @@ test('Transaction Get Many exposes Return All and a spec-bounded Limit field', (
 			},
 		},
 	});
+
+	assert.deepEqual(
+		properties.find((property) => property.name === 'offset'),
+		{
+			displayName: 'Offset',
+			name: 'offset',
+			type: 'number',
+			default: 0,
+			description: 'Number of matching results to skip before returning results',
+			typeOptions: {
+				minValue: 0,
+			},
+			displayOptions: {
+				show: {
+					resource: ['transaction'],
+					operation: ['getAll'],
+					returnAll: [false],
+				},
+			},
+		},
+	);
 
 	const additionalFields = properties.find(
 		(property) =>
@@ -149,6 +171,7 @@ test('Return All follows has_more, advances offsets, and preserves every user qu
 test('Return All stops after one page when has_more is false', async () => {
 	const { items, requests } = await executeGetMany({
 		returnAll: true,
+		offset: 500,
 		additionalFields: { updated_since: '2026-02-01' },
 		responses: [{ transactions: [{ id: 10 }], has_more: false }],
 	});
@@ -162,10 +185,11 @@ test('Return All stops after one page when has_more is false', async () => {
 	});
 });
 
-test('Limit mode makes one request with the selected limit', async () => {
+test('Limit mode makes one request with the selected limit and offset', async () => {
 	const { items, requests } = await executeGetMany({
 		returnAll: false,
 		limit: 37,
+		offset: 74,
 		additionalFields: { include_files: true, status: 'reviewed' },
 		responses: [{ transactions: [{ id: 20 }], has_more: true }],
 	});
@@ -176,5 +200,6 @@ test('Limit mode makes one request with the selected limit', async () => {
 		include_files: true,
 		status: 'reviewed',
 		limit: 37,
+		offset: 74,
 	});
 });

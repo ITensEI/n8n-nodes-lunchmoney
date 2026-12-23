@@ -244,7 +244,8 @@ export class LunchMoney implements INodeType {
 						const body: IDataObject = {};
 						body.date = this.getNodeParameter('date', i);
 						body.amount = this.getNodeParameter('amount', i);
-						body.payee = this.getNodeParameter('payee', i);
+						const payee = this.getNodeParameter('payee', i, '') as string;
+						if (payee) body.payee = payee;
 						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
 							try { additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata as string); } catch { throw new Error('Invalid JSON in "Custom Metadata (JSON)"'); }
@@ -312,6 +313,7 @@ export class LunchMoney implements INodeType {
 							responseData = await lunchMoneyApiRequestAllItems.call(this, 'GET', `/transactions`, {}, qs, 2000, 'transactions');
 						} else {
 							qs.limit = this.getNodeParameter('limit', i) as number;
+							qs.offset = this.getNodeParameter('offset', i, 0) as number;
 							responseData = await lunchMoneyApiRequest.call(this, 'GET', `/transactions`, {}, qs);
 						}
 						responseData = responseData.transactions || responseData;

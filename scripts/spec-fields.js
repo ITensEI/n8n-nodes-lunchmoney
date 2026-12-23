@@ -14,9 +14,23 @@ function resolveSchema(schema, root) {
 	if (schema.$ref) return resolveSchema(resolveRef(schema.$ref, root), root);
 
 	if (schema.allOf) {
-		const merged = Object.assign({}, ...schema.allOf.map((member) => resolveSchema(member, root)));
 		const { allOf, ...ownProperties } = schema;
-		return Object.assign(merged, ownProperties);
+		const members = [...allOf.map((member) => resolveSchema(member, root)), ownProperties];
+		const merged = Object.assign({}, ...members);
+		// Object.assign alone would keep only the last member's properties and
+		// required list, dropping e.g. the bulk update item's required `id`.
+		if (members.some((member) => member.properties)) {
+			merged.properties = {};
+			for (const member of members) {
+				for (const [name, property] of Object.entries(member.properties || {})) {
+					merged.properties[name] = { ...merged.properties[name], ...property };
+				}
+			}
+		}
+		if (members.some((member) => member.required)) {
+			merged.required = [...new Set(members.flatMap((member) => member.required || []))];
+		}
+		return merged;
 	}
 
 	return schema;
@@ -45,6 +59,7 @@ function extractSchemaFields(schema, root, arrayFieldName) {
 
 		if (resolvedProperty.format) field.format = resolvedProperty.format;
 		if (resolvedProperty.enum) field.enum = resolvedProperty.enum;
+		if (resolvedProperty.maxItems !== undefined) field.maxItems = resolvedProperty.maxItems;
 		if (resolvedProperty['x-updatable'] !== undefined) {
 			field.updatable = resolvedProperty['x-updatable'];
 		}
@@ -82,7 +97,13 @@ function specFieldCandidates(endpoint, operationOverride = {}) {
 		const arrayField = bodyProps.find((field) => field.name === bodyAdapter.arrayField);
 		if (arrayField && arrayField.itemProps) {
 			bodyProps = [
-				...arrayField.itemProps,
+				// The item's own ID is supplied by the node's resource ID field, and
+				// properties the API ignores are not offered as inputs.
+				...arrayField.itemProps.filter(
+					(field) =>
+						field.name !== bodyAdapter.idProperty &&
+						(field.updatable !== false || field.required),
+				),
 				...bodyProps.filter((field) => field.name !== bodyAdapter.arrayField),
 			];
 		}

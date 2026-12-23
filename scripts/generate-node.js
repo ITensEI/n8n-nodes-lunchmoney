@@ -4,10 +4,23 @@ const path = require('path');
 const { endpoints } = JSON.parse(
 	fs.readFileSync(path.join(__dirname, '..', 'lm-endpoints.json'), 'utf8'),
 );
+// LM_OVERRIDES_PATH lets the tests run the generator against a broken copy.
 const overrides = JSON.parse(
-	fs.readFileSync(path.join(__dirname, '..', 'overrides.json'), 'utf8'),
+	fs.readFileSync(process.env.LM_OVERRIDES_PATH || path.join(__dirname, '..', 'overrides.json'), 'utf8'),
 );
 const { computeFieldDivergence, specFieldCandidates } = require('./spec-fields');
+
+// An override with neither key would never be compared with the spec, so a spec
+// change on that operation would go unflagged. Checked before anything is written.
+const unchecked = Object.entries(overrides.operations)
+	.filter(([, override]) => !override.fields && !override.fieldsFromSpec)
+	.map(([operationId]) => operationId);
+if (unchecked.length) {
+	console.error(
+		`ERROR: these operations in overrides.json have neither "fields" nor "fieldsFromSpec": ${unchecked.join(', ')}`,
+	);
+	process.exit(1);
+}
 
 const NODES_DIR = path.join(__dirname, '..', 'nodes', 'LunchMoney');
 const DESC_DIR = path.join(NODES_DIR, 'descriptions');
@@ -97,6 +110,29 @@ for (const [resourceKey, resource] of Object.entries(overrides.resources)) {
 	if (resource.idField) FIELDS[resourceKey]._idField = resource.idField;
 }
 
+// Operations that gather input items take their per-request maximum from the
+// spec's maxItems on the list they send.
+function batchSizeFor(endpoint, override) {
+	if (!override || !(override.gather || override.bulkSwitch)) return undefined;
+	const { arrayField, listField } = override.bodyAdapter || {};
+	const list = endpoint.bodyProps.find((field) => field.name === (arrayField || listField));
+	if (!list || !list.maxItems) {
+		console.error(`ERROR: ${endpoint.operationId} has no maxItems on "${arrayField || listField}" in lm-endpoints.json`);
+		process.exit(1);
+	}
+	return list.maxItems;
+}
+
+// Body properties the spec types as numbers. The node's fields are text fields,
+// so their values are converted before sending.
+function numericFieldsFor(endpoint, override) {
+	const numeric = {};
+	for (const field of specFieldCandidates({ ...endpoint, params: [] }, override || {})) {
+		if (field.type === 'integer' || field.type === 'number') numeric[field.name] = field.type;
+	}
+	return numeric;
+}
+
 const newOperations = [];
 const fieldDivergence = [];
 
@@ -133,6 +169,10 @@ for (const endpoint of endpoints) {
 		bodyAdapter: override && override.bodyAdapter,
 		pagination: override && override.pagination,
 		bodyProps: endpoint.bodyProps,
+		gather: override && override.gather,
+		bulkSwitch: override && override.bulkSwitch,
+		batchSize: batchSizeFor(endpoint, override),
+		numericFields: numericFieldsFor(endpoint, override),
 	});
 
 	if (override && override.fields) {
@@ -243,6 +283,8 @@ function generateDescriptionFile(resourceKey) {
 	code += `];\n\n`;
 
 	// Fields array
+	const withBatchSize = (field, op) =>
+		op.batchSize ? { ...field, desc: field.desc.replace('{batchSize}', String(op.batchSize)) } : field;
 	code += `export const ${resourceKey}Fields: INodeProperties[] = [\n`;
 
 	// ID field (if exists)
@@ -313,9 +355,27 @@ function generateDescriptionFile(resourceKey) {
 		// Required fields
 		if (opFields.required) {
 			for (const f of opFields.required) {
-				const prop = toFieldProp({ ...f, required: true }, resourceKey, op.value);
+				const prop = toFieldProp(withBatchSize({ ...f, required: true }, op), resourceKey, op.value);
 				code += `\t${JSON.stringify(prop, null, '\t').replace(/\n/g, '\n\t')},\n`;
 			}
+		}
+
+		if (op.bulkSwitch) {
+			const bulkSwitch = {
+				displayName: op.bulkSwitch.displayName,
+				name: op.bulkSwitch.name,
+				type: 'boolean',
+				noDataExpression: true,
+				default: false,
+				description: withBatchSize(op.bulkSwitch, op).desc,
+				displayOptions: {
+					show: {
+						resource: [resourceKey],
+						operation: [op.value],
+					},
+				},
+			};
+			code += `\t${JSON.stringify(bulkSwitch, null, '\t').replace(/\n/g, '\n\t')},\n`;
 		}
 
 		// Optional fields (in additional fields collection)
@@ -401,10 +461,35 @@ function generateMainNode(resources) {
 		const rm = RESOURCE_MAP[resourceKey];
 		executeBody += `\t\t\t\tif (resource === '${resourceKey}') {\n`;
 		for (const op of rm.operations) {
-			executeBody += generateOperationHandler(resourceKey, op);
+			if (!op.gather) executeBody += generateOperationHandler(resourceKey, op);
 		}
 		executeBody += `\t\t\t\t}\n\n`;
 	}
+
+	// Operations that send many input items per request run once, before the
+	// per-item loop.
+	let gatheredBody = '';
+	const bulkImports = new Set();
+	for (const { resourceKey } of resources) {
+		for (const op of RESOURCE_MAP[resourceKey].operations) {
+			if (op.gather) {
+				const fn = `${op.gather}InBulk`;
+				bulkImports.add(fn);
+				gatheredBody += `\t\tif (resource === '${resourceKey}' && operation === '${op.value}') {\n`;
+				gatheredBody += `\t\t\treturn [await ${fn}.call(this, ${bulkOptions(resourceKey, op)})];\n\t\t}\n\n`;
+			}
+			if (op.bulkSwitch) {
+				bulkImports.add('createInBulk');
+				gatheredBody += `\t\tif (resource === '${resourceKey}' && operation === '${op.value}' && this.getNodeParameter('${op.bulkSwitch.name}', 0, false) === true) {\n`;
+				gatheredBody += `\t\t\treturn [await createInBulk.call(this, ${bulkOptions(resourceKey, op)})];\n\t\t}\n\n`;
+			}
+		}
+	}
+	bulkImports.add('coerceNumericFields');
+	imports = imports.replace(
+		`} from './GenericFunctions';\n`,
+		`} from './GenericFunctions';\nimport {\n\t${[...bulkImports].sort().join(',\n\t')},\n} from './BulkFunctions';\n`,
+	);
 
 	const code = `${imports}export class LunchMoney implements INodeType {
 	description: INodeTypeDescription = {
@@ -448,7 +533,7 @@ ${propsSpread}
 		const resource = this.getNodeParameter('resource', 0) as string;
 		const operation = this.getNodeParameter('operation', 0) as string;
 
-		for (let i = 0; i < items.length; i++) {
+${gatheredBody}		for (let i = 0; i < items.length; i++) {
 			try {
 				let responseData: any;
 
@@ -477,6 +562,27 @@ ${executeBody}
 
 	fs.writeFileSync(path.join(NODES_DIR, 'LunchMoney.node.ts'), code);
 	console.log('  Generated LunchMoney.node.ts');
+}
+
+function bulkOptions(resourceKey, op) {
+	const options = {
+		method: op.method,
+		path: op.path,
+		batchSize: op.batchSize,
+	};
+	if (op.method !== 'DELETE') options.numericFields = op.numericFields;
+	if (op.bulkSwitch) {
+		// Options that exist once per request: every body property beside the list.
+		const fields = FIELDS[resourceKey][op.value];
+		const all = [...(fields.required || []), ...(fields.optional || [])];
+		options.requestFields = {};
+		for (const prop of op.bodyProps) {
+			if (prop.name === op.bodyAdapter.arrayField) continue;
+			const field = all.find((f) => f.name === prop.name);
+			options.requestFields[prop.name] = field ? field.displayName : toTitleCase(prop.name);
+		}
+	}
+	return JSON.stringify(options);
 }
 
 function generateOperationHandler(resourceKey, op) {
@@ -568,7 +674,7 @@ function generateOperationHandler(resourceKey, op) {
 		code += `\t\t\t\t\t\t\t},\n`;
 		code += `\t\t\t\t\t\t};\n`;
 		if (bodyOptional.length > 0) {
-			code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;\n`;
+			code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 			code += `\t\t\t\t\t\tfor (const key of Object.keys(additionalFields)) { if (additionalFields[key] === '') delete additionalFields[key]; }\n`;
 			code += `\t\t\t\t\t\tObject.assign(multipartBody, additionalFields);\n`;
 		}
@@ -597,7 +703,7 @@ function generateOperationHandler(resourceKey, op) {
 				}
 			}
 			if (hasOptional) {
-				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;\n`;
+				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 				code += `\t\t\t\t\t\tfor (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }\n`;
 				code += `\t\t\t\t\t\tObject.assign(qs, additionalFields);\n`;
 			}
@@ -623,7 +729,7 @@ function generateOperationHandler(resourceKey, op) {
 			}
 
 			if (hasOptional) {
-				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;\n`;
+				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 				// Parse JSON fields in additionalFields
 				const jsonOptFields = bodyOptional.filter(f => f.type === 'json');
 				for (const f of jsonOptFields) {
@@ -649,6 +755,13 @@ function generateOperationHandler(resourceKey, op) {
 				// Strip empty-string values so unset optional fields are not sent
 				code += `\t\t\t\t\t\tfor (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }\n`;
 				code += `\t\t\t\t\t\tObject.assign(body, additionalFields);\n`;
+			}
+
+			const numericEntries = [...bodyRequired, ...bodyOptional]
+				.filter((f) => op.numericFields[f.name])
+				.map((f) => `${f.name}: '${op.numericFields[f.name]}'`);
+			if (numericEntries.length) {
+				code += `\t\t\t\t\t\tcoerceNumericFields(body, { ${numericEntries.join(', ')} });\n`;
 			}
 
 			if (op.bodyAdapter && op.bodyAdapter.arrayField) {
@@ -677,7 +790,7 @@ function generateOperationHandler(resourceKey, op) {
 				}
 			}
 			if (hasOptional) {
-				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;\n`;
+				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 				code += `\t\t\t\t\t\tfor (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }\n`;
 				code += `\t\t\t\t\t\tObject.assign(qs, additionalFields);\n`;
 			}
@@ -726,7 +839,7 @@ function generateOperationHandler(resourceKey, op) {
 					code += `\t\t\t\t\t\tbody.${f.name} = this.getNodeParameter('${f.name}', i);\n`;
 				}
 				if (hasOptional) {
-					code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;\n`;
+					code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 					code += `\t\t\t\t\t\tObject.assign(body, additionalFields);\n`;
 				}
 				code += `\t\t\t\t\t\tresponseData = await lunchMoneyApiRequest.call(this, '${op.method}', \`${apiPath}\`, body);\n`;
@@ -734,7 +847,7 @@ function generateOperationHandler(resourceKey, op) {
 		} else if (hasOptional) {
 			// DELETE with path ID + optional query params (e.g. DELETE /categories/{id}?force=true)
 			code += `\t\t\t\t\t\tconst qs: IDataObject = {};\n`;
-			code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;\n`;
+			code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 			code += `\t\t\t\t\t\tfor (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }\n`;
 			code += `\t\t\t\t\t\tObject.assign(qs, additionalFields);\n`;
 			code += `\t\t\t\t\t\tresponseData = await lunchMoneyApiRequest.call(this, '${op.method}', \`${apiPath}\`, {}, qs);\n`;
@@ -755,7 +868,7 @@ function generateCodex() {
 		categories: ['Finance & Accounting'],
 		resources: {
 			primaryDocumentation: [
-				{ url: 'https://alpha.lunchmoney.dev/v2/docs' },
+				{ url: 'https://developers.lunchmoney.app/introduction' },
 			],
 		},
 		alias: ['lunch money', 'finance', 'budget', 'transactions', 'personal finance'],

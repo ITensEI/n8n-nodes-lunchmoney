@@ -12,6 +12,12 @@ import {
 	lunchMoneyApiRequestAllItems,
 	lunchMoneyApiRequestMultipart,
 } from './GenericFunctions';
+import {
+	coerceNumericFields,
+	createInBulk,
+	deleteManyInBulk,
+	updateManyInBulk,
+} from './BulkFunctions';
 
 import {
 	userOperations,
@@ -106,6 +112,18 @@ export class LunchMoney implements INodeType {
 		const resource = this.getNodeParameter('resource', 0) as string;
 		const operation = this.getNodeParameter('operation', 0) as string;
 
+		if (resource === 'transaction' && operation === 'create' && this.getNodeParameter('createInBulk', 0, false) === true) {
+			return [await createInBulk.call(this, {"method":"POST","path":"/transactions","batchSize":500,"numericFields":{"category_id":"integer","manual_account_id":"integer","plaid_account_id":"integer","recurring_id":"integer"},"requestFields":{"apply_rules":"Apply Rules","skip_duplicates":"Skip Duplicates","skip_balance_update":"Skip Balance Update"}})];
+		}
+
+		if (resource === 'transaction' && operation === 'updateMany') {
+			return [await updateManyInBulk.call(this, {"method":"PUT","path":"/transactions","batchSize":500,"numericFields":{"recurring_id":"integer","category_id":"integer","manual_account_id":"integer","plaid_account_id":"integer"}})];
+		}
+
+		if (resource === 'transaction' && operation === 'deleteMany') {
+			return [await deleteManyInBulk.call(this, {"method":"DELETE","path":"/transactions","batchSize":500})];
+		}
+
 		for (let i = 0; i < items.length; i++) {
 			try {
 				let responseData: any;
@@ -119,7 +137,7 @@ export class LunchMoney implements INodeType {
 						const qs: IDataObject = {};
 						qs.start_date = this.getNodeParameter('start_date', i);
 						qs.end_date = this.getNodeParameter('end_date', i);
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/summary`, {}, qs);
@@ -131,7 +149,7 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'updateAccountSettings') {
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.supported_currencies && typeof additionalFields.supported_currencies === 'string') {
 							try { additionalFields.supported_currencies = JSON.parse(additionalFields.supported_currencies as string); } catch { throw new Error('Invalid JSON in "Supported Currencies"'); }
 						}
@@ -146,7 +164,7 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'updateUserSettings') {
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/me/user/settings`, body);
@@ -158,9 +176,10 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'updateUserAccountSettings') {
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
+						coerceNumericFields(body, { default_manual_account_id: 'integer' });
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/me/user/account/settings`, body);
 					}
 
@@ -170,19 +189,20 @@ export class LunchMoney implements INodeType {
 					if (operation === 'create') {
 						const body: IDataObject = {};
 						body.name = this.getNodeParameter('name', i);
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.children && typeof additionalFields.children === 'string') {
 							try { additionalFields.children = JSON.parse(additionalFields.children as string); } catch { throw new Error('Invalid JSON in "Children (JSON)"'); }
 						}
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
+						coerceNumericFields(body, { group_id: 'integer', order: 'integer' });
 						responseData = await lunchMoneyApiRequest.call(this, 'POST', `/categories`, body);
 					}
 
 					if (operation === 'delete') {
 						const id = this.getNodeParameter('categoryId', i) as number;
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'DELETE', `/categories/${id}`, {}, qs);
@@ -195,7 +215,7 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'getAll') {
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/categories`, {}, qs);
@@ -205,12 +225,13 @@ export class LunchMoney implements INodeType {
 					if (operation === 'update') {
 						const id = this.getNodeParameter('categoryId', i) as number;
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.children && typeof additionalFields.children === 'string') {
 							try { additionalFields.children = JSON.parse(additionalFields.children as string); } catch { throw new Error('Invalid JSON in "Children (JSON)"'); }
 						}
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
+						coerceNumericFields(body, { group_id: 'integer', order: 'integer' });
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/categories/${id}`, body);
 					}
 
@@ -222,7 +243,7 @@ export class LunchMoney implements INodeType {
 						body.date = this.getNodeParameter('date', i);
 						body.amount = this.getNodeParameter('amount', i);
 						body.payee = this.getNodeParameter('payee', i);
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
 							try { additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata as string); } catch { throw new Error('Invalid JSON in "Custom Metadata (JSON)"'); }
 						}
@@ -231,6 +252,7 @@ export class LunchMoney implements INodeType {
 						}
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
+						coerceNumericFields(body, { category_id: 'integer', manual_account_id: 'integer', plaid_account_id: 'integer', recurring_id: 'integer' });
 						const requestBody: IDataObject = { transactions: [body] };
 						if (body.apply_rules !== undefined) { requestBody.apply_rules = body.apply_rules; delete body.apply_rules; }
 						if (body.skip_duplicates !== undefined) { requestBody.skip_duplicates = body.skip_duplicates; delete body.skip_duplicates; }
@@ -244,12 +266,13 @@ export class LunchMoney implements INodeType {
 						body.payee = this.getNodeParameter('payee', i);
 						const idsStr = this.getNodeParameter('ids', i) as string;
 						body.ids = idsStr.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.tag_ids) {
 							additionalFields.tag_ids = (additionalFields.tag_ids as string).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
 						}
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
+						coerceNumericFields(body, { category_id: 'integer' });
 						responseData = await lunchMoneyApiRequest.call(this, 'POST', `/transactions/group`, body);
 					}
 
@@ -270,7 +293,11 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'get') {
 						const id = this.getNodeParameter('transactionId', i) as number;
-						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/transactions/${id}`);
+						const qs: IDataObject = {};
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
+						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
+						Object.assign(qs, additionalFields);
+						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/transactions/${id}`, {}, qs);
 					}
 
 					if (operation === 'getAttachment') {
@@ -280,7 +307,7 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'getAll') {
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						const returnAll = this.getNodeParameter('returnAll', i) as boolean;
@@ -309,7 +336,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'update') {
 						const id = this.getNodeParameter('transactionId', i) as number;
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
 							try { additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata as string); } catch { throw new Error('Invalid JSON in "Custom Metadata (JSON)"'); }
 						}
@@ -323,6 +350,7 @@ export class LunchMoney implements INodeType {
 						if (additionalFields.update_balance !== undefined) { mutationQs.update_balance = additionalFields.update_balance; delete additionalFields.update_balance; }
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
+						coerceNumericFields(body, { category_id: 'integer', recurring_id: 'integer', manual_account_id: 'integer', plaid_account_id: 'integer' });
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/transactions/${id}`, body, mutationQs);
 					}
 
@@ -337,7 +365,7 @@ export class LunchMoney implements INodeType {
 								options: { filename: binaryData.fileName || 'file', contentType: binaryData.mimeType },
 							},
 						};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const key of Object.keys(additionalFields)) { if (additionalFields[key] === '') delete additionalFields[key]; }
 						Object.assign(multipartBody, additionalFields);
 						responseData = await lunchMoneyApiRequestMultipart.call(this, 'POST', `/transactions/${txId}/attachments`, multipartBody);
@@ -349,7 +377,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'create') {
 						const body: IDataObject = {};
 						body.name = this.getNodeParameter('name', i);
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'POST', `/tags`, body);
@@ -358,7 +386,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'delete') {
 						const id = this.getNodeParameter('tagId', i) as number;
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'DELETE', `/tags/${id}`, {}, qs);
@@ -377,7 +405,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'update') {
 						const id = this.getNodeParameter('tagId', i) as number;
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/tags/${id}`, body);
@@ -389,7 +417,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'get') {
 						const id = this.getNodeParameter('recurringItemId', i) as number;
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/recurring_items/${id}`, {}, qs);
@@ -397,7 +425,7 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'getAll') {
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/recurring_items`, {}, qs);
@@ -423,9 +451,10 @@ export class LunchMoney implements INodeType {
 						body.start_date = this.getNodeParameter('start_date', i);
 						body.category_id = this.getNodeParameter('category_id', i);
 						body.amount = this.getNodeParameter('amount', i);
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
+						coerceNumericFields(body, { category_id: 'integer' });
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/budgets`, body);
 					}
 
@@ -437,7 +466,7 @@ export class LunchMoney implements INodeType {
 						body.name = this.getNodeParameter('name', i);
 						body.type = this.getNodeParameter('type', i);
 						body.balance = this.getNodeParameter('balance', i);
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
 							try { additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata as string); } catch { throw new Error('Invalid JSON in "Custom Metadata (JSON)"'); }
 						}
@@ -449,7 +478,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'delete') {
 						const id = this.getNodeParameter('accountId', i) as number;
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'DELETE', `/manual_accounts/${id}`, {}, qs);
@@ -468,7 +497,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'update') {
 						const id = this.getNodeParameter('accountId', i) as number;
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
 							try { additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata as string); } catch { throw new Error('Invalid JSON in "Custom Metadata (JSON)"'); }
 						}
@@ -482,7 +511,7 @@ export class LunchMoney implements INodeType {
 				if (resource === 'plaidAccount') {
 					if (operation === 'fetch') {
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'POST', `/plaid_accounts/fetch`, {}, qs);
@@ -506,7 +535,7 @@ export class LunchMoney implements INodeType {
 						body.name = this.getNodeParameter('name', i);
 						body.symbol = this.getNodeParameter('symbol', i);
 						body.balance = this.getNodeParameter('balance', i);
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'POST', `/crypto/manual`, body);
@@ -514,7 +543,11 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'deleteManual') {
 						const id = this.getNodeParameter('cryptoId', i) as number;
-						responseData = await lunchMoneyApiRequest.call(this, 'DELETE', `/crypto/manual/${id}`);
+						const qs: IDataObject = {};
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
+						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
+						Object.assign(qs, additionalFields);
+						responseData = await lunchMoneyApiRequest.call(this, 'DELETE', `/crypto/manual/${id}`, {}, qs);
 					}
 
 					if (operation === 'getManual') {
@@ -552,7 +585,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'updateManual') {
 						const id = this.getNodeParameter('cryptoId', i) as number;
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/crypto/manual/${id}`, body);
@@ -561,6 +594,12 @@ export class LunchMoney implements INodeType {
 					if (operation === 'getAllLegacy') {
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/cryptocurrencies`);
 						responseData = responseData.crypto || responseData;
+					}
+
+					if (operation === 'createCryptocurrency') {
+						const body: IDataObject = {};
+						body.coingecko_url = this.getNodeParameter('coingecko_url', i);
+						responseData = await lunchMoneyApiRequest.call(this, 'POST', `/cryptocurrencies`, body);
 					}
 
 				}
@@ -579,7 +618,7 @@ export class LunchMoney implements INodeType {
 
 					if (operation === 'getAll') {
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/balance_history`, {}, qs);
@@ -589,7 +628,7 @@ export class LunchMoney implements INodeType {
 						const accountType = this.getNodeParameter('account_type', i) as string;
 						const accountId = this.getNodeParameter('account_id', i) as number;
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/balance_history/${accountType}/${accountId}`, {}, qs);
@@ -608,7 +647,7 @@ export class LunchMoney implements INodeType {
 						const csAccountId = this.getNodeParameter('cryptoSyncedAccountId', i) as number;
 						const csSymbol = this.getNodeParameter('cryptoSyncedSymbol', i) as string;
 						const qs: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(qs, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'GET', `/balance_history/crypto_synced/${csAccountId}/${csSymbol}`, {}, qs);
@@ -632,7 +671,7 @@ export class LunchMoney implements INodeType {
 					if (operation === 'updateDeletedDetails') {
 						const delAccountId = this.getNodeParameter('deletedAccountId', i) as number;
 						const body: IDataObject = {};
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						responseData = await lunchMoneyApiRequest.call(this, 'PUT', `/balance_history/deleted/${delAccountId}/details`, body);

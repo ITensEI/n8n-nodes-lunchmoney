@@ -438,3 +438,21 @@ test('Update Many returns a success response without a transactions list as it i
 	const { output } = await run([update(1), update(2)], { respond: () => ({ ok: true }) });
 	assert.deepEqual(output, [{ json: { ok: true }, pairedItem: [{ item: 0 }, { item: 1 }] }]);
 });
+
+for (const [label, build, respond, order] of [
+	['Create in Bulk', () => create(), (request) => ({ transactions: request.body.transactions }), [[0, 2], 1]],
+	// The response lists the transactions the other way round.
+	['Update Many', (i) => update(i + 1), (request) => ({ transactions: echoUpdate(request).transactions.reverse() }), [0, 1, 2]],
+	['Delete Many', (i) => remove(i + 1), () => undefined, [0, 1, 2]],
+]) {
+	test(`${label}: outputs follow the order of the input items`, async () => {
+		const bad = { ...build(1), transactionId: 'x', ids: 'x', additionalFields: { tag_ids: 'x' } };
+		const { output } = await run([build(0), bad, build(2)], { continueOnFail: true, respond });
+		assert.deepEqual(
+			output.map(({ pairedItem }) =>
+				Array.isArray(pairedItem) ? pairedItem.map((p) => p.item) : pairedItem.item,
+			),
+			order,
+		);
+	});
+}

@@ -82,6 +82,10 @@ function transactionFields(additionalFields) {
 function errorItem(message, item) {
     return { json: { error: message }, pairedItem: { item } };
 }
+function inInputOrder(results) {
+    const first = ({ pairedItem }) => [pairedItem].flat()[0].item;
+    return results.sort((a, b) => first(a) - first(b));
+}
 function prepareItems(context, build) {
     const ready = [];
     const failed = new Map();
@@ -156,7 +160,7 @@ async function createInBulk(options) {
             results.push(...batch.map(({ item }) => errorItem(error.message, item)));
         }
     }
-    return results;
+    return inInputOrder(results);
 }
 async function updateManyInBulk(options) {
     const seen = new Map();
@@ -202,7 +206,7 @@ async function updateManyInBulk(options) {
             results.push(...batch.map(({ item }) => errorItem(error.message, item)));
         }
     }
-    return results;
+    return inInputOrder(results);
 }
 async function deleteManyInBulk(options) {
     const { ready, failed } = prepareItems(this, (item) => parseIdList(this.getNodeParameter('ids', item)));
@@ -234,6 +238,6 @@ async function deleteManyInBulk(options) {
             : '';
         results.push(errorItem(`${notDeleted.get(bad)}${partial}`, item));
     }
-    return results.sort((a, b) => a.pairedItem.item - b.pairedItem.item);
+    return inInputOrder(results);
 }
 //# sourceMappingURL=BulkFunctions.js.map

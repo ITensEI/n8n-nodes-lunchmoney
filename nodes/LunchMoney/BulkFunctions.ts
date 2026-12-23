@@ -113,6 +113,14 @@ function errorItem(message: string, item: number): INodeExecutionData {
 	return { json: { error: message }, pairedItem: { item } };
 }
 
+// Orders outputs by the first input item they are paired with. The sort is
+// stable, so several outputs of one input item keep their order.
+function inInputOrder(results: INodeExecutionData[]): INodeExecutionData[] {
+	const first = ({ pairedItem }: INodeExecutionData) =>
+		([pairedItem].flat()[0] as { item: number }).item;
+	return results.sort((a, b) => first(a) - first(b));
+}
+
 // Reads every input item before anything is sent, so that without Continue On
 // Fail a bad item stops the node before the first request.
 function prepareItems<T>(
@@ -205,7 +213,7 @@ export async function createInBulk(
 			results.push(...batch.map(({ item }) => errorItem((error as Error).message, item)));
 		}
 	}
-	return results;
+	return inInputOrder(results);
 }
 
 export async function updateManyInBulk(
@@ -255,7 +263,7 @@ export async function updateManyInBulk(
 			results.push(...batch.map(({ item }) => errorItem((error as Error).message, item)));
 		}
 	}
-	return results;
+	return inInputOrder(results);
 }
 
 export async function deleteManyInBulk(
@@ -293,7 +301,5 @@ export async function deleteManyInBulk(
 			: '';
 		results.push(errorItem(`${notDeleted.get(bad)}${partial}`, item));
 	}
-	return results.sort(
-		(a, b) => (a.pairedItem as { item: number }).item - (b.pairedItem as { item: number }).item,
-	);
+	return inInputOrder(results);
 }

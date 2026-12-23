@@ -18,23 +18,23 @@ for (const reportName of ['.new-operations.json', '.field-divergence.json']) {
 	fs.rmSync(path.join(__dirname, '..', reportName), { force: true });
 }
 
-// ── Resource → Operation → Endpoint mapping (derived from lm-endpoints.json + overrides.json) ──
+// -- Resource -> Operation -> Endpoint mapping (derived from lm-endpoints.json + overrides.json) --
 //
 // RESOURCE_MAP (operation identity: name/value/action/path/method) is fully
-// spec-derived — that generalizes cleanly via tag→resource mapping and
+// spec-derived - that generalizes cleanly via tag->resource mapping and
 // path+method matching (which also self-corrects stale `opId` references).
 //
 // FIELDS (per-field UI metadata) is loaded VERBATIM from overrides.json rather
 // than auto-derived. The hand-written field lists turned out to be 56
 // independent editorial decisions, several of which are wrong relative to the
 // live spec (see the "Confirmed live bugs" section in the project's vault
-// doc) — a general merge algorithm can't faithfully reproduce *and* fix wrong
+// doc) - a general merge algorithm can't faithfully reproduce *and* fix wrong
 // decisions at once. Divergence between an override's fields and the live
 // spec's query/body params is instead computed and written to
 // .field-divergence.json for the sync PR to surface, so real drift (like
 // those bugs) stays visible without the generator silently rewriting
 // hand-curated field lists. New spec operations with no override entry still
-// get mechanically generated — there's nothing hand-written to get wrong yet.
+// get mechanically generated - there's nothing hand-written to get wrong yet.
 
 const tagToResource = {};
 for (const [resourceKey, resource] of Object.entries(overrides.resources)) {
@@ -84,7 +84,7 @@ function deriveField(specField) {
 }
 
 // overrides.json's `operations` key order reflects the original hand-picked
-// operation ordering (e.g. Create, Delete, Get, Get Many, Update) — preserved
+// operation ordering (e.g. Create, Delete, Get, Get Many, Update) - preserved
 // here so the generated dropdown order (and its `default` value) doesn't
 // silently reshuffle to spec/YAML declaration order.
 const operationOrder = new Map(Object.keys(overrides.operations).map((opId, i) => [opId, i]));
@@ -184,13 +184,13 @@ if (fieldDivergence.length) {
 	console.log(`${fieldDivergence.length} operation(s) have field divergence from the live spec, see .field-divergence.json for review.\n`);
 }
 
-// ── Code generators ──
+// -- Code generators --
 
 function toFieldProp(field, resource, operations) {
 	const prop = {
 		displayName: field.displayName,
 		name: field.name,
-		// number → string: n8n always renders number fields as 0; use string for truly empty inputs
+		// number -> string: n8n always renders number fields as 0; use string for truly empty inputs
 		type: field.type === 'options' ? 'options' : field.type === 'json' ? 'json' : field.type === 'number' ? 'string' : field.type,
 		default: field.default !== undefined ? field.default : field.type === 'boolean' ? false : field.type === 'json' ? '[]' : '',
 		description: field.desc,
@@ -490,7 +490,7 @@ function generateOperationHandler(resourceKey, op) {
 
 	// Determine parameter gathering. Path-derived fields (the ID field plus
 	// names like groupId/entryId/account_type/deletedAccountId) are consumed
-	// below for URL substitution only — several live request-body schemas set
+	// below for URL substitution only - several live request-body schemas set
 	// additionalProperties: false, so including them in body/qs as well gets
 	// the whole request rejected by the API.
 	const opFields = fields[op.value] || {};
@@ -768,7 +768,7 @@ function generateCodex() {
 	console.log('  Generated LunchMoney.node.json');
 }
 
-// ── Main ──
+// -- Main --
 
 console.log('Generating n8n Lunch Money node...\n');
 

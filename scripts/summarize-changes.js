@@ -102,7 +102,7 @@ function main() {
 	const fieldDivergence = readJson(path.join(REPO_ROOT, '.field-divergence.json')) || [];
 
 	let md = `## Lunch Money v2 spec sync: \`${specVersion}\`\n\n`;
-	md += `Automated. Generated node code is included in this PR, not just a change list — review before merging.\n\n`;
+	md += `Automated. Generated node code is included in this PR, not just a change list - review before merging.\n\n`;
 
 	if (added.length) {
 		md += `### New spec endpoints (${added.length})\n\n`;
@@ -126,10 +126,10 @@ function main() {
 		for (const c of changed) {
 			md += `- **${c.operationId}** (\`${c.method} ${c.path}\`)\n`;
 			if (c.paramsBefore.join() !== c.paramsAfter.join()) {
-				md += `  - params: \`${c.paramsBefore.join(', ') || '(none)'}\` → \`${c.paramsAfter.join(', ') || '(none)'}\`\n`;
+				md += `  - params: \`${c.paramsBefore.join(', ') || '(none)'}\` -> \`${c.paramsAfter.join(', ') || '(none)'}\`\n`;
 			}
 			if (c.bodyBefore.join() !== c.bodyAfter.join()) {
-				md += `  - body: \`${c.bodyBefore.join(', ') || '(none)'}\` → \`${c.bodyAfter.join(', ') || '(none)'}\`\n`;
+				md += `  - body: \`${c.bodyBefore.join(', ') || '(none)'}\` -> \`${c.bodyAfter.join(', ') || '(none)'}\`\n`;
 			}
 		}
 		md += '\n';
@@ -137,11 +137,11 @@ function main() {
 
 	if (fieldDivergence.length) {
 		md += `### Existing node operations with field drift from the live spec (${fieldDivergence.length})\n\n`;
-		md += 'Hand-written `overrides.json` field entries that no longer match the live spec — not auto-fixed. Needs a manual `overrides.json` edit, and possibly a `generateOperationHandler` change if the request shape itself changed, not just a field name.\n\n';
+		md += 'Hand-written `overrides.json` field entries that no longer match the live spec - not auto-fixed. Needs a manual `overrides.json` edit, and possibly a `generateOperationHandler` change if the request shape itself changed, not just a field name.\n\n';
 		for (const d of fieldDivergence) {
 			md += `- **${d.resourceKey}.${d.value}** (\`${d.operationId}\`)`;
-			if (d.missingFromOverride.length) md += ` — spec has \`${d.missingFromOverride.join(', ')}\` not in the node`;
-			if (d.staleInOverride.length) md += `${d.missingFromOverride.length ? ';' : ' —'} node has \`${d.staleInOverride.join(', ')}\` not in the spec`;
+			if (d.missingFromOverride.length) md += ` - spec has \`${d.missingFromOverride.join(', ')}\` not in the node`;
+			if (d.staleInOverride.length) md += `${d.missingFromOverride.length ? ';' : ' -'} node has \`${d.staleInOverride.join(', ')}\` not in the spec`;
 			md += '\n';
 		}
 		md += '\n';

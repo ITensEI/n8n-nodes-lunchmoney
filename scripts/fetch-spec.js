@@ -43,6 +43,7 @@ function resolveLatestStableVersion() {
 
 function downloadSpecYaml(version) {
 	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-spec-'));
+	process.on('exit', () => fs.rmSync(tmpDir, { recursive: true, force: true }));
 	execFileSync('npm', ['pack', `${PACKAGE_NAME}@${version}`, '--pack-destination', tmpDir], {
 		encoding: 'utf8',
 		shell: true,

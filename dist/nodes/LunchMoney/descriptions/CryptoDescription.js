@@ -73,6 +73,12 @@ exports.cryptoOperations = [
                 description: 'Get all cryptocurrencies (legacy endpoint)',
                 action: 'Get all cryptocurrencies (legacy)',
             },
+            {
+                name: 'Create Cryptocurrency',
+                value: 'createCryptocurrency',
+                description: 'Add a new supported cryptocurrency from its CoinGecko page',
+                action: 'Create a cryptocurrency',
+            },
         ],
         default: 'createManual',
     },
@@ -191,6 +197,32 @@ exports.cryptoFields = [
         ]
     },
     {
+        "displayName": "Additional Fields",
+        "name": "additionalFields",
+        "type": "collection",
+        "placeholder": "Add Field",
+        "default": {},
+        "displayOptions": {
+            "show": {
+                "resource": [
+                    "crypto"
+                ],
+                "operation": [
+                    "deleteManual"
+                ]
+            }
+        },
+        "options": [
+            {
+                "displayName": "Keep History",
+                "name": "keep_history",
+                "type": "boolean",
+                "default": false,
+                "description": "Whether to preserve the balance history (true) or remove it (false) on deletion. The API requires this option when the account has a balance history."
+            }
+        ]
+    },
+    {
         "displayName": "Symbol",
         "name": "cryptoSymbol",
         "type": "string",
@@ -255,6 +287,25 @@ exports.cryptoFields = [
                 "description": "New display name for the manual crypto asset."
             }
         ]
+    },
+    {
+        "displayName": "CoinGecko URL",
+        "name": "coingecko_url",
+        "type": "string",
+        "default": "",
+        "description": "CoinGecko coin-page URL in the form https://www.coingecko.com/{locale}/coins/{id}",
+        "displayOptions": {
+            "show": {
+                "resource": [
+                    "crypto"
+                ],
+                "operation": [
+                    "createCryptocurrency"
+                ]
+            }
+        },
+        "required": true,
+        "placeholder": "https://www.coingecko.com/en/coins/cardano"
     },
 ];
 //# sourceMappingURL=CryptoDescription.js.map

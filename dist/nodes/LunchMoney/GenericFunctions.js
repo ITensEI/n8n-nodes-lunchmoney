@@ -8,7 +8,7 @@ exports.validateAmount = validateAmount;
 exports.validateCurrency = validateCurrency;
 const n8n_workflow_1 = require("n8n-workflow");
 const LIVE_BASE_URL = 'https://api.lunchmoney.dev/v2';
-const MOCK_BASE_URL = 'https://lm-v2-api-next-a7fabcab8e9a.herokuapp.com/v2';
+const MOCK_BASE_URL = 'https://mock.lunchmoney.dev/v2';
 async function lunchMoneyApiRequest(method, endpoint, body = {}, qs = {}) {
     const credentials = await this.getCredentials('lunchMoneyApi');
     const useMock = credentials.useMockServer;
@@ -30,9 +30,7 @@ async function lunchMoneyApiRequest(method, endpoint, body = {}, qs = {}) {
         return await this.helpers.requestWithAuthentication.call(this, 'lunchMoneyApi', options);
     }
     catch (error) {
-        throw new n8n_workflow_1.NodeApiError(this.getNode(), error, {
-            message: parseErrorMessage(error),
-        });
+        throw toNodeApiError(this.getNode(), error);
     }
 }
 async function lunchMoneyApiRequestMultipart(method, endpoint, formData) {
@@ -49,9 +47,7 @@ async function lunchMoneyApiRequestMultipart(method, endpoint, formData) {
         return await this.helpers.requestWithAuthentication.call(this, 'lunchMoneyApi', options);
     }
     catch (error) {
-        throw new n8n_workflow_1.NodeApiError(this.getNode(), error, {
-            message: parseErrorMessage(error),
-        });
+        throw toNodeApiError(this.getNode(), error);
     }
 }
 async function lunchMoneyApiRequestAllItems(method, endpoint, body = {}, qs = {}, pageSize, dataKey) {
@@ -79,25 +75,52 @@ async function lunchMoneyApiRequestAllItems(method, endpoint, body = {}, qs = {}
     } while (true);
     return returnData;
 }
-function parseErrorMessage(error) {
-    var _a, _b, _c, _d, _e;
-    if ((_a = error === null || error === void 0 ? void 0 : error.response) === null || _a === void 0 ? void 0 : _a.body) {
-        const body = error.response.body;
-        if (typeof body === 'string') {
-            try {
-                const parsed = JSON.parse(body);
-                return parsed.message || ((_c = (_b = parsed.errors) === null || _b === void 0 ? void 0 : _b[0]) === null || _c === void 0 ? void 0 : _c.errMsg) || body;
-            }
-            catch {
-                return body;
-            }
+function toNodeApiError(node, error) {
+    const apiMessage = parseErrorMessage(error);
+    const nodeError = new n8n_workflow_1.NodeApiError(node, error, {
+        message: apiMessage || (error === null || error === void 0 ? void 0 : error.message) || 'Unknown API error',
+    });
+    if (apiMessage) {
+        nodeError.message = apiMessage;
+        if (nodeError.description && apiMessage.includes(nodeError.description)) {
+            nodeError.description = undefined;
         }
-        if (body.message)
-            return body.message;
-        if ((_e = (_d = body.errors) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.errMsg)
-            return body.errors[0].errMsg;
     }
-    return error.message || 'Unknown API error';
+    return nodeError;
+}
+function parseErrorMessage(error) {
+    var _a, _b;
+    const body = (_a = error === null || error === void 0 ? void 0 : error.response) === null || _a === void 0 ? void 0 : _a.body;
+    if (body) {
+        if (typeof body === 'string')
+            return formatApiErrorText(body) || body;
+        return formatApiError(body);
+    }
+    const causeBody = (_b = error === null || error === void 0 ? void 0 : error.cause) === null || _b === void 0 ? void 0 : _b.error;
+    if (typeof causeBody === 'string')
+        return formatApiErrorText(causeBody);
+    return formatApiError(causeBody);
+}
+function formatApiErrorText(text) {
+    try {
+        return formatApiError(JSON.parse(text));
+    }
+    catch {
+        return undefined;
+    }
+}
+function formatApiError(body) {
+    const message = (body === null || body === void 0 ? void 0 : body.message) || '';
+    const details = [];
+    for (const entry of Array.isArray(body === null || body === void 0 ? void 0 : body.errors) ? body.errors : []) {
+        const detail = entry === null || entry === void 0 ? void 0 : entry.errMsg;
+        if (detail && detail !== message && !details.includes(detail)) {
+            details.push(detail);
+        }
+    }
+    if (message && details.length > 0)
+        return `${message}: ${details.join('; ')}`;
+    return message || details.join('; ') || undefined;
 }
 function validateDateFormat(value, fieldName) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {

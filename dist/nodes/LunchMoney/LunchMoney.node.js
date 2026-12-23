@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.LunchMoney = void 0;
 const n8n_workflow_1 = require("n8n-workflow");
 const GenericFunctions_1 = require("./GenericFunctions");
+const BulkFunctions_1 = require("./BulkFunctions");
 const descriptions_1 = require("./descriptions");
 class LunchMoney {
     constructor() {
@@ -73,6 +74,15 @@ class LunchMoney {
         const returnData = [];
         const resource = this.getNodeParameter('resource', 0);
         const operation = this.getNodeParameter('operation', 0);
+        if (resource === 'transaction' && operation === 'create' && this.getNodeParameter('createInBulk', 0, false) === true) {
+            return [await BulkFunctions_1.createInBulk.call(this, { "method": "POST", "path": "/transactions", "batchSize": 500, "numericFields": { "category_id": "integer", "manual_account_id": "integer", "plaid_account_id": "integer", "recurring_id": "integer" }, "requestFields": { "apply_rules": "Apply Rules", "skip_duplicates": "Skip Duplicates", "skip_balance_update": "Skip Balance Update" } })];
+        }
+        if (resource === 'transaction' && operation === 'updateMany') {
+            return [await BulkFunctions_1.updateManyInBulk.call(this, { "method": "PUT", "path": "/transactions", "batchSize": 500, "numericFields": { "recurring_id": "integer", "category_id": "integer", "manual_account_id": "integer", "plaid_account_id": "integer" } })];
+        }
+        if (resource === 'transaction' && operation === 'deleteMany') {
+            return [await BulkFunctions_1.deleteManyInBulk.call(this, { "method": "DELETE", "path": "/transactions", "batchSize": 500 })];
+        }
         for (let i = 0; i < items.length; i++) {
             try {
                 let responseData;
@@ -84,7 +94,7 @@ class LunchMoney {
                         const qs = {};
                         qs.start_date = this.getNodeParameter('start_date', i);
                         qs.end_date = this.getNodeParameter('end_date', i);
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -97,7 +107,7 @@ class LunchMoney {
                     }
                     if (operation === 'updateAccountSettings') {
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.supported_currencies && typeof additionalFields.supported_currencies === 'string') {
                             try {
                                 additionalFields.supported_currencies = JSON.parse(additionalFields.supported_currencies);
@@ -118,7 +128,7 @@ class LunchMoney {
                     }
                     if (operation === 'updateUserSettings') {
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -131,12 +141,13 @@ class LunchMoney {
                     }
                     if (operation === 'updateUserAccountSettings') {
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
                         }
                         Object.assign(body, additionalFields);
+                        (0, BulkFunctions_1.coerceNumericFields)(body, { default_manual_account_id: 'integer' });
                         responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'PUT', `/me/user/account/settings`, body);
                     }
                 }
@@ -144,7 +155,7 @@ class LunchMoney {
                     if (operation === 'create') {
                         const body = {};
                         body.name = this.getNodeParameter('name', i);
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.children && typeof additionalFields.children === 'string') {
                             try {
                                 additionalFields.children = JSON.parse(additionalFields.children);
@@ -158,12 +169,13 @@ class LunchMoney {
                                 delete additionalFields[k];
                         }
                         Object.assign(body, additionalFields);
+                        (0, BulkFunctions_1.coerceNumericFields)(body, { group_id: 'integer', order: 'integer' });
                         responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'POST', `/categories`, body);
                     }
                     if (operation === 'delete') {
                         const id = this.getNodeParameter('categoryId', i);
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -177,7 +189,7 @@ class LunchMoney {
                     }
                     if (operation === 'getAll') {
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -189,7 +201,7 @@ class LunchMoney {
                     if (operation === 'update') {
                         const id = this.getNodeParameter('categoryId', i);
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.children && typeof additionalFields.children === 'string') {
                             try {
                                 additionalFields.children = JSON.parse(additionalFields.children);
@@ -203,6 +215,7 @@ class LunchMoney {
                                 delete additionalFields[k];
                         }
                         Object.assign(body, additionalFields);
+                        (0, BulkFunctions_1.coerceNumericFields)(body, { group_id: 'integer', order: 'integer' });
                         responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'PUT', `/categories/${id}`, body);
                     }
                 }
@@ -211,8 +224,10 @@ class LunchMoney {
                         const body = {};
                         body.date = this.getNodeParameter('date', i);
                         body.amount = this.getNodeParameter('amount', i);
-                        body.payee = this.getNodeParameter('payee', i);
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const payee = this.getNodeParameter('payee', i, '');
+                        if (payee)
+                            body.payee = payee;
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
                             try {
                                 additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata);
@@ -221,14 +236,13 @@ class LunchMoney {
                                 throw new Error('Invalid JSON in "Custom Metadata (JSON)"');
                             }
                         }
-                        if (additionalFields.tag_ids) {
-                            additionalFields.tag_ids = additionalFields.tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
+                        (0, BulkFunctions_1.parseTagFields)(additionalFields);
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
                         }
                         Object.assign(body, additionalFields);
+                        (0, BulkFunctions_1.coerceNumericFields)(body, { category_id: 'integer', manual_account_id: 'integer', plaid_account_id: 'integer', recurring_id: 'integer' });
                         const requestBody = { transactions: [body] };
                         if (body.apply_rules !== undefined) {
                             requestBody.apply_rules = body.apply_rules;
@@ -248,17 +262,15 @@ class LunchMoney {
                         const body = {};
                         body.date = this.getNodeParameter('date', i);
                         body.payee = this.getNodeParameter('payee', i);
-                        const idsStr = this.getNodeParameter('ids', i);
-                        body.ids = idsStr.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
-                        if (additionalFields.tag_ids) {
-                            additionalFields.tag_ids = additionalFields.tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
+                        body.ids = (0, BulkFunctions_1.parseIdList)(this.getNodeParameter('ids', i));
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
+                        (0, BulkFunctions_1.parseTagFields)(additionalFields);
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
                         }
                         Object.assign(body, additionalFields);
+                        (0, BulkFunctions_1.coerceNumericFields)(body, { category_id: 'integer' });
                         responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'POST', `/transactions/group`, body);
                     }
                     if (operation === 'delete') {
@@ -275,7 +287,14 @@ class LunchMoney {
                     }
                     if (operation === 'get') {
                         const id = this.getNodeParameter('transactionId', i);
-                        responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'GET', `/transactions/${id}`);
+                        const qs = {};
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
+                        for (const k of Object.keys(additionalFields)) {
+                            if (additionalFields[k] === '')
+                                delete additionalFields[k];
+                        }
+                        Object.assign(qs, additionalFields);
+                        responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'GET', `/transactions/${id}`, {}, qs);
                     }
                     if (operation === 'getAttachment') {
                         const fileId = this.getNodeParameter('fileId', i);
@@ -283,7 +302,7 @@ class LunchMoney {
                     }
                     if (operation === 'getAll') {
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -295,6 +314,7 @@ class LunchMoney {
                         }
                         else {
                             qs.limit = this.getNodeParameter('limit', i);
+                            qs.offset = this.getNodeParameter('offset', i, 0);
                             responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'GET', `/transactions`, {}, qs);
                         }
                         responseData = responseData.transactions || responseData;
@@ -318,7 +338,7 @@ class LunchMoney {
                     if (operation === 'update') {
                         const id = this.getNodeParameter('transactionId', i);
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
                             try {
                                 additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata);
@@ -327,12 +347,7 @@ class LunchMoney {
                                 throw new Error('Invalid JSON in "Custom Metadata (JSON)"');
                             }
                         }
-                        if (additionalFields.tag_ids) {
-                            additionalFields.tag_ids = additionalFields.tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
-                        if (additionalFields.additional_tag_ids) {
-                            additionalFields.additional_tag_ids = additionalFields.additional_tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
+                        (0, BulkFunctions_1.parseTagFields)(additionalFields);
                         const mutationQs = {};
                         if (additionalFields.update_balance !== undefined) {
                             mutationQs.update_balance = additionalFields.update_balance;
@@ -343,6 +358,7 @@ class LunchMoney {
                                 delete additionalFields[k];
                         }
                         Object.assign(body, additionalFields);
+                        (0, BulkFunctions_1.coerceNumericFields)(body, { category_id: 'integer', recurring_id: 'integer', manual_account_id: 'integer', plaid_account_id: 'integer' });
                         responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'PUT', `/transactions/${id}`, body, mutationQs);
                     }
                     if (operation === 'uploadAttachment') {
@@ -356,7 +372,7 @@ class LunchMoney {
                                 options: { filename: binaryData.fileName || 'file', contentType: binaryData.mimeType },
                             },
                         };
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const key of Object.keys(additionalFields)) {
                             if (additionalFields[key] === '')
                                 delete additionalFields[key];
@@ -369,7 +385,7 @@ class LunchMoney {
                     if (operation === 'create') {
                         const body = {};
                         body.name = this.getNodeParameter('name', i);
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -380,7 +396,7 @@ class LunchMoney {
                     if (operation === 'delete') {
                         const id = this.getNodeParameter('tagId', i);
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -399,7 +415,7 @@ class LunchMoney {
                     if (operation === 'update') {
                         const id = this.getNodeParameter('tagId', i);
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -412,7 +428,7 @@ class LunchMoney {
                     if (operation === 'get') {
                         const id = this.getNodeParameter('recurringItemId', i);
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -422,7 +438,7 @@ class LunchMoney {
                     }
                     if (operation === 'getAll') {
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -447,12 +463,13 @@ class LunchMoney {
                         body.start_date = this.getNodeParameter('start_date', i);
                         body.category_id = this.getNodeParameter('category_id', i);
                         body.amount = this.getNodeParameter('amount', i);
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
                         }
                         Object.assign(body, additionalFields);
+                        (0, BulkFunctions_1.coerceNumericFields)(body, { category_id: 'integer' });
                         responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'PUT', `/budgets`, body);
                     }
                 }
@@ -462,7 +479,7 @@ class LunchMoney {
                         body.name = this.getNodeParameter('name', i);
                         body.type = this.getNodeParameter('type', i);
                         body.balance = this.getNodeParameter('balance', i);
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
                             try {
                                 additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata);
@@ -481,7 +498,7 @@ class LunchMoney {
                     if (operation === 'delete') {
                         const id = this.getNodeParameter('accountId', i);
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -500,7 +517,7 @@ class LunchMoney {
                     if (operation === 'update') {
                         const id = this.getNodeParameter('accountId', i);
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
                             try {
                                 additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata);
@@ -520,7 +537,7 @@ class LunchMoney {
                 if (resource === 'plaidAccount') {
                     if (operation === 'fetch') {
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -543,7 +560,7 @@ class LunchMoney {
                         body.name = this.getNodeParameter('name', i);
                         body.symbol = this.getNodeParameter('symbol', i);
                         body.balance = this.getNodeParameter('balance', i);
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -553,7 +570,14 @@ class LunchMoney {
                     }
                     if (operation === 'deleteManual') {
                         const id = this.getNodeParameter('cryptoId', i);
-                        responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'DELETE', `/crypto/manual/${id}`);
+                        const qs = {};
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
+                        for (const k of Object.keys(additionalFields)) {
+                            if (additionalFields[k] === '')
+                                delete additionalFields[k];
+                        }
+                        Object.assign(qs, additionalFields);
+                        responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'DELETE', `/crypto/manual/${id}`, {}, qs);
                     }
                     if (operation === 'getManual') {
                         const id = this.getNodeParameter('cryptoId', i);
@@ -584,7 +608,7 @@ class LunchMoney {
                     if (operation === 'updateManual') {
                         const id = this.getNodeParameter('cryptoId', i);
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -595,6 +619,11 @@ class LunchMoney {
                     if (operation === 'getAllLegacy') {
                         responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'GET', `/cryptocurrencies`);
                         responseData = responseData.crypto || responseData;
+                    }
+                    if (operation === 'createCryptocurrency') {
+                        const body = {};
+                        body.coingecko_url = this.getNodeParameter('coingecko_url', i);
+                        responseData = await GenericFunctions_1.lunchMoneyApiRequest.call(this, 'POST', `/cryptocurrencies`, body);
                     }
                 }
                 if (resource === 'balanceHistory') {
@@ -609,7 +638,7 @@ class LunchMoney {
                     }
                     if (operation === 'getAll') {
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -621,7 +650,7 @@ class LunchMoney {
                         const accountType = this.getNodeParameter('account_type', i);
                         const accountId = this.getNodeParameter('account_id', i);
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -646,7 +675,7 @@ class LunchMoney {
                         const csAccountId = this.getNodeParameter('cryptoSyncedAccountId', i);
                         const csSymbol = this.getNodeParameter('cryptoSyncedSymbol', i);
                         const qs = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -675,7 +704,7 @@ class LunchMoney {
                     if (operation === 'updateDeletedDetails') {
                         const delAccountId = this.getNodeParameter('deletedAccountId', i);
                         const body = {};
-                        const additionalFields = this.getNodeParameter('additionalFields', i);
+                        const additionalFields = this.getNodeParameter('additionalFields', i, {});
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];

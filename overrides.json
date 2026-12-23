@@ -1,5 +1,5 @@
 {
-	"_comment": "Hand-reviewed contract for scripts/generate-node.js. Operation entries preserve stable n8n resource/value/name/action identities. A fields object preserves curated n8n UI metadata and is checked against the live spec; fieldsFromSpec keeps a reviewed operation's fields automatically derived from the spec. bodyAdapter describes deliberate request-shape translations. handlerOnlyFieldsByOperation lists n8n inputs consumed by special handler code instead of the generic request body/query builder. New spec operations without an entry fall back to best-effort derivation and are flagged in the sync PR for review.",
+	"_comment": "Hand-reviewed contract for scripts/generate-node.js. Operation entries preserve stable n8n resource/value/name/action identities. A fields object preserves curated n8n UI metadata and is checked against the live spec; An options field without its own options list gets the spec enum. topLevel shows an optional body field beside the required ones instead of under Additional Fields. fieldsFromSpec keeps a reviewed operation's fields automatically derived from the spec. bodyAdapter describes deliberate request-shape translations. handlerOnlyFieldsByOperation lists n8n inputs consumed by special handler code instead of the generic request body/query builder. New spec operations without an entry fall back to best-effort derivation and are flagged in the sync PR for review.",
 	"handlerOnlyFieldsByOperation": {
 		"deleteTransactionAttachment": ["fileId"],
 		"getTransactionAttachmentUrl": ["fileId"],
@@ -51,6 +51,7 @@
 				"name": "transactionId",
 				"displayName": "Transaction ID",
 				"ops": [
+					"updateMany",
 					"get",
 					"update",
 					"delete",
@@ -147,18 +148,15 @@
 			]
 		}
 	},
-	"excludeOperationIds": [
-		"createCryptocurrency",
-		"updateTransactions",
-		"deleteTransactions"
-	],
+	"excludeOperationIds": [],
 	"operations": {
 		"getMe": {
 			"resource": "user",
 			"value": "get",
 			"name": "Get Current User",
 			"desc": "Get details about the current user",
-			"action": "Get current user"
+			"action": "Get current user",
+			"fields": {}
 		},
 		"getBudgetSummary": {
 			"resource": "user",
@@ -366,7 +364,8 @@
 			"value": "get",
 			"name": "Get",
 			"desc": "Get a single category by ID",
-			"action": "Get a category"
+			"action": "Get a category",
+			"fields": {}
 		},
 		"getAllCategories": {
 			"resource": "category",
@@ -502,15 +501,16 @@
 						"type": "string",
 						"desc": "Numeric amount without currency symbol (e.g. 4.25 for $4.25). Negative for credits.",
 						"placeholder": "25.00"
-					},
+					}
+				],
+				"optional": [
 					{
 						"name": "payee",
 						"displayName": "Payee",
 						"type": "string",
-						"desc": "Payee or merchant name."
-					}
-				],
-				"optional": [
+						"desc": "Payee or merchant name. Not sent when empty.",
+						"topLevel": true
+					},
 					{
 						"name": "original_name",
 						"displayName": "Original Payee Name",
@@ -520,9 +520,8 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
-						"desc": "Three-letter lowercase ISO 4217 currency code (e.g. \"usd\"). Defaults to the account primary currency.",
-						"placeholder": "usd"
+						"type": "options",
+						"desc": "Three-letter lowercase ISO 4217 currency code (e.g. \"usd\"). Defaults to the account primary currency."
 					},
 					{
 						"name": "category_id",
@@ -601,6 +600,11 @@
 						"desc": "If true, the balance of the associated manual account will not be updated."
 					}
 				]
+			},
+			"bulkSwitch": {
+				"name": "createInBulk",
+				"displayName": "Create in Bulk",
+				"desc": "Whether to send all input items together, up to {batchSize} transactions per request, instead of one request per item. Apply Rules, Skip Duplicates and Skip Balance Update must then be the same on every item. Returns one item per request."
 			}
 		},
 		"groupTransactions": {
@@ -668,7 +672,8 @@
 			"value": "delete",
 			"name": "Delete",
 			"desc": "Delete a single transaction",
-			"action": "Delete a transaction"
+			"action": "Delete a transaction",
+			"fields": {}
 		},
 		"deleteTransactionAttachment": {
 			"resource": "transaction",
@@ -709,7 +714,17 @@
 			"value": "get",
 			"name": "Get",
 			"desc": "Get a single transaction by ID",
-			"action": "Get a transaction"
+			"action": "Get a transaction",
+			"fields": {
+				"optional": [
+					{
+						"name": "include_files",
+						"displayName": "Include Files",
+						"type": "boolean",
+						"desc": "Whether to include the files attached to the transaction. The API includes them when this option is not added."
+					}
+				]
+			}
 		},
 		"getTransactionAttachmentUrl": {
 			"resource": "transaction",
@@ -862,14 +877,14 @@
 					{
 						"name": "limit",
 						"displayName": "Limit",
-						"type": "string",
-						"desc": "Maximum number of transactions to return."
+						"type": "number",
+						"desc": "Max number of results to return"
 					},
 					{
 						"name": "offset",
 						"displayName": "Offset",
-						"type": "string",
-						"desc": "Number of records to skip for pagination."
+						"type": "number",
+						"desc": "Number of matching results to skip before returning results"
 					}
 				]
 			}
@@ -896,7 +911,8 @@
 			"value": "unsplit",
 			"name": "Unsplit",
 			"desc": "Remove split from a transaction",
-			"action": "Unsplit a transaction"
+			"action": "Unsplit a transaction",
+			"fields": {}
 		},
 		"updateTransaction": {
 			"resource": "transaction",
@@ -927,7 +943,7 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
+						"type": "options",
 						"desc": "Three-letter lowercase ISO 4217 currency code."
 					},
 					{
@@ -1105,14 +1121,16 @@
 			"value": "get",
 			"name": "Get",
 			"desc": "Get a single tag by ID",
-			"action": "Get a tag"
+			"action": "Get a tag",
+			"fields": {}
 		},
 		"getAllTags": {
 			"resource": "tag",
 			"value": "getAll",
 			"name": "Get Many",
 			"desc": "Get all tags",
-			"action": "Get many tags"
+			"action": "Get many tags",
+			"fields": {}
 		},
 		"updateTag": {
 			"resource": "tag",
@@ -1283,9 +1301,8 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
-						"desc": "Three-letter currency code. Defaults to the account primary currency.",
-						"placeholder": "usd"
+						"type": "options",
+						"desc": "Three-letter currency code. Defaults to the account primary currency."
 					},
 					{
 						"name": "notes",
@@ -1319,8 +1336,6 @@
 							"cash",
 							"credit",
 							"investment",
-							"retirement",
-							"brokerage",
 							"other asset",
 							"other liability",
 							"loan",
@@ -1342,9 +1357,8 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
-						"desc": "Three-letter lowercase ISO 4217 currency code.",
-						"placeholder": "usd"
+						"type": "options",
+						"desc": "Three-letter lowercase ISO 4217 currency code."
 					},
 					{
 						"name": "institution_name",
@@ -1435,14 +1449,16 @@
 			"value": "get",
 			"name": "Get",
 			"desc": "Get a single manual account by ID",
-			"action": "Get a manual account"
+			"action": "Get a manual account",
+			"fields": {}
 		},
 		"getAllManualAccounts": {
 			"resource": "manualAccount",
 			"value": "getAll",
 			"name": "Get Many",
 			"desc": "Get all manual accounts",
-			"action": "Get many manual accounts"
+			"action": "Get many manual accounts",
+			"fields": {}
 		},
 		"updateManualAccount": {
 			"resource": "manualAccount",
@@ -1479,8 +1495,6 @@
 							"cash",
 							"credit",
 							"investment",
-							"retirement",
-							"brokerage",
 							"other asset",
 							"other liability",
 							"loan",
@@ -1505,7 +1519,7 @@
 					{
 						"name": "currency",
 						"displayName": "Currency",
-						"type": "string",
+						"type": "options",
 						"desc": "New three-letter lowercase ISO 4217 currency code."
 					},
 					{
@@ -1588,14 +1602,16 @@
 			"value": "get",
 			"name": "Get",
 			"desc": "Get a single Plaid account by ID",
-			"action": "Get a Plaid account"
+			"action": "Get a Plaid account",
+			"fields": {}
 		},
 		"getAllPlaidAccounts": {
 			"resource": "plaidAccount",
 			"value": "getAll",
 			"name": "Get Many",
 			"desc": "Get all Plaid accounts",
-			"action": "Get many Plaid accounts"
+			"action": "Get many Plaid accounts",
+			"fields": {}
 		},
 		"createCryptoManual": {
 			"resource": "crypto",
@@ -1647,35 +1663,49 @@
 			"value": "deleteManual",
 			"name": "Delete Manual",
 			"desc": "Delete a manual crypto account",
-			"action": "Delete a manual crypto account"
+			"action": "Delete a manual crypto account",
+			"fields": {
+				"optional": [
+					{
+						"name": "keep_history",
+						"displayName": "Keep History",
+						"type": "boolean",
+						"desc": "Whether to preserve the balance history (true) or remove it (false) on deletion. The API requires this option when the account has a balance history."
+					}
+				]
+			}
 		},
 		"getCryptoManualById": {
 			"resource": "crypto",
 			"value": "getManual",
 			"name": "Get Manual",
 			"desc": "Get a manual crypto account by ID",
-			"action": "Get a manual crypto account"
+			"action": "Get a manual crypto account",
+			"fields": {}
 		},
 		"getAllCryptoManual": {
 			"resource": "crypto",
 			"value": "getAllManual",
 			"name": "Get Many Manual",
 			"desc": "Get all manual crypto accounts",
-			"action": "Get many manual crypto accounts"
+			"action": "Get many manual crypto accounts",
+			"fields": {}
 		},
 		"getAllCryptoSynced": {
 			"resource": "crypto",
 			"value": "getAllSynced",
 			"name": "Get Many Synced",
 			"desc": "Get all synced crypto accounts",
-			"action": "Get many synced crypto accounts"
+			"action": "Get many synced crypto accounts",
+			"fields": {}
 		},
 		"getCryptoSyncedById": {
 			"resource": "crypto",
 			"value": "getSynced",
 			"name": "Get Synced",
 			"desc": "Get a synced crypto account by ID",
-			"action": "Get a synced crypto account"
+			"action": "Get a synced crypto account",
+			"fields": {}
 		},
 		"getCryptoSyncedBalanceBySymbol": {
 			"resource": "crypto",
@@ -1700,7 +1730,8 @@
 			"value": "refreshSynced",
 			"name": "Refresh Synced",
 			"desc": "Refresh balances for a synced crypto account",
-			"action": "Refresh synced crypto balances"
+			"action": "Refresh synced crypto balances",
+			"fields": {}
 		},
 		"updateCryptoManual": {
 			"resource": "crypto",
@@ -1742,7 +1773,8 @@
 			"value": "getAllLegacy",
 			"name": "Get All (Legacy)",
 			"desc": "Get all cryptocurrencies (legacy endpoint)",
-			"action": "Get all cryptocurrencies (legacy)"
+			"action": "Get all cryptocurrencies (legacy)",
+			"fields": {}
 		},
 		"deleteBalanceHistoryEntry": {
 			"resource": "balanceHistory",
@@ -2040,6 +2072,149 @@
 						"displayName": "Mask",
 						"type": "string",
 						"desc": "New archived account mask for the deleted account source"
+					}
+				]
+			}
+		},
+		"createCryptocurrency": {
+			"resource": "crypto",
+			"value": "createCryptocurrency",
+			"name": "Create Cryptocurrency",
+			"desc": "Add a new supported cryptocurrency from its CoinGecko page",
+			"action": "Create a cryptocurrency",
+			"fields": {
+				"required": [
+					{
+						"name": "coingecko_url",
+						"displayName": "CoinGecko URL",
+						"type": "string",
+						"desc": "CoinGecko coin-page URL in the form https://www.coingecko.com/{locale}/coins/{id}",
+						"placeholder": "https://www.coingecko.com/en/coins/cardano"
+					}
+				]
+			}
+		},
+		"updateTransactions": {
+			"resource": "transaction",
+			"value": "updateMany",
+			"name": "Update Many",
+			"desc": "Update several transactions, one per input item",
+			"action": "Update many transactions",
+			"gather": "updateMany",
+			"bodyAdapter": {
+				"arrayField": "transactions",
+				"idProperty": "id"
+			},
+			"fields": {
+				"optional": [
+					{
+						"name": "date",
+						"displayName": "Date",
+						"type": "string",
+						"desc": "Date of the transaction in ISO 8601 format (YYYY-MM-DD)."
+					},
+					{
+						"name": "amount",
+						"displayName": "Amount",
+						"type": "string",
+						"desc": "Numeric amount without currency symbol."
+					},
+					{
+						"name": "payee",
+						"displayName": "Payee",
+						"type": "string",
+						"desc": "New payee for the transaction."
+					},
+					{
+						"name": "currency",
+						"displayName": "Currency",
+						"type": "options",
+						"desc": "Three-letter lowercase ISO 4217 currency code."
+					},
+					{
+						"name": "category_id",
+						"displayName": "Category ID",
+						"type": "string",
+						"desc": "Category to assign. Pass null from an expression to clear."
+					},
+					{
+						"name": "notes",
+						"displayName": "Notes",
+						"type": "string",
+						"desc": "New notes. Pass null from an expression to clear."
+					},
+					{
+						"name": "status",
+						"displayName": "Status",
+						"type": "options",
+						"desc": "Transaction status.",
+						"options": [
+							"reviewed",
+							"unreviewed"
+						]
+					},
+					{
+						"name": "recurring_id",
+						"displayName": "Recurring Item ID",
+						"type": "string",
+						"desc": "ID of a recurring item to associate. Pass null from an expression to clear."
+					},
+					{
+						"name": "tag_ids",
+						"displayName": "Tag IDs (replace)",
+						"type": "string",
+						"desc": "Comma-separated tag IDs. Overwrites any existing tags on the transaction."
+					},
+					{
+						"name": "additional_tag_ids",
+						"displayName": "Tag IDs (add)",
+						"type": "string",
+						"desc": "Comma-separated tag IDs to add without replacing existing tags."
+					},
+					{
+						"name": "external_id",
+						"displayName": "External ID",
+						"type": "string",
+						"desc": "User-defined external ID (requires manual_account_id)."
+					},
+					{
+						"name": "manual_account_id",
+						"displayName": "Manual Account ID",
+						"type": "string",
+						"desc": "ID of the manual account. Pass null from an expression to disassociate."
+					},
+					{
+						"name": "plaid_account_id",
+						"displayName": "Plaid Account ID",
+						"type": "string",
+						"desc": "ID of the Plaid account to associate. If set, manual_account_id may not also be set."
+					},
+					{
+						"name": "custom_metadata",
+						"displayName": "Custom Metadata (JSON)",
+						"type": "json",
+						"desc": "User-defined JSON data to set. Pass null from an expression to clear."
+					}
+				]
+			}
+		},
+		"deleteTransactions": {
+			"resource": "transaction",
+			"value": "deleteMany",
+			"name": "Delete Many",
+			"desc": "Delete several transactions. This cannot be undone.",
+			"action": "Delete many transactions",
+			"gather": "deleteMany",
+			"bodyAdapter": {
+				"listField": "ids"
+			},
+			"fields": {
+				"required": [
+					{
+						"name": "ids",
+						"displayName": "Transaction IDs",
+						"type": "string",
+						"desc": "One transaction ID, a comma-separated list, or an array from an expression. The IDs from all input items are combined, up to {batchSize} per request. The delete cannot be undone."
 					}
 				]
 			}

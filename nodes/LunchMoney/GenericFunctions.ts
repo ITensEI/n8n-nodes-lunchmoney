@@ -4,13 +4,14 @@ import type {
 	ILoadOptionsFunctions,
 	IDataObject,
 	JsonObject,
+	INode,
 	IHttpRequestMethods,
 	IRequestOptions,
 } from 'n8n-workflow';
 import { NodeApiError } from 'n8n-workflow';
 
 const LIVE_BASE_URL = 'https://api.lunchmoney.dev/v2';
-const MOCK_BASE_URL = 'https://lm-v2-api-next-a7fabcab8e9a.herokuapp.com/v2';
+const MOCK_BASE_URL = 'https://mock.lunchmoney.dev/v2';
 
 export async function lunchMoneyApiRequest(
 	this: IExecuteFunctions | ILoadOptionsFunctions | IHookFunctions,
@@ -45,9 +46,7 @@ export async function lunchMoneyApiRequest(
 			options,
 		);
 	} catch (error) {
-		throw new NodeApiError(this.getNode(), error as JsonObject, {
-			message: parseErrorMessage(error),
-		});
+		throw toNodeApiError(this.getNode(), error);
 	}
 }
 
@@ -75,9 +74,7 @@ export async function lunchMoneyApiRequestMultipart(
 			options,
 		);
 	} catch (error) {
-		throw new NodeApiError(this.getNode(), error as JsonObject, {
-			message: parseErrorMessage(error),
-		});
+		throw toNodeApiError(this.getNode(), error);
 	}
 }
 
@@ -119,21 +116,59 @@ export async function lunchMoneyApiRequestAllItems(
 	return returnData;
 }
 
-function parseErrorMessage(error: any): string {
-	if (error?.response?.body) {
-		const body = error.response.body;
-		if (typeof body === 'string') {
-			try {
-				const parsed = JSON.parse(body);
-				return parsed.message || parsed.errors?.[0]?.errMsg || body;
-			} catch {
-				return body;
-			}
+function toNodeApiError(node: INode, error: any): NodeApiError {
+	const apiMessage = parseErrorMessage(error);
+	const nodeError = new NodeApiError(node, error as JsonObject, {
+		message: apiMessage || error?.message || 'Unknown API error',
+	});
+
+	// Inside n8n the request helper has already thrown a NodeApiError. The constructor
+	// hands that one back and ignores `message`, so it has to be set on the object.
+	if (apiMessage) {
+		nodeError.message = apiMessage;
+		if (nodeError.description && apiMessage.includes(nodeError.description)) {
+			nodeError.description = undefined;
 		}
-		if (body.message) return body.message;
-		if (body.errors?.[0]?.errMsg) return body.errors[0].errMsg;
 	}
-	return error.message || 'Unknown API error';
+
+	return nodeError;
+}
+
+function parseErrorMessage(error: any): string | undefined {
+	const body = error?.response?.body;
+	if (body) {
+		if (typeof body === 'string') return formatApiErrorText(body) || body;
+		return formatApiError(body);
+	}
+
+	// n8n's NodeApiError keeps the response body, already parsed, on its cause.
+	const causeBody = error?.cause?.error;
+	if (typeof causeBody === 'string') return formatApiErrorText(causeBody);
+	return formatApiError(causeBody);
+}
+
+function formatApiErrorText(text: string): string | undefined {
+	try {
+		return formatApiError(JSON.parse(text));
+	} catch {
+		return undefined;
+	}
+}
+
+// "<message>: <errMsg 1>; <errMsg 2>", or whichever of the two parts the body has.
+function formatApiError(body: any): string | undefined {
+	const message: string = body?.message || '';
+	const details: string[] = [];
+
+	for (const entry of Array.isArray(body?.errors) ? body.errors : []) {
+		const detail = entry?.errMsg;
+		if (detail && detail !== message && !details.includes(detail)) {
+			details.push(detail);
+		}
+	}
+
+	if (message && details.length > 0) return `${message}: ${details.join('; ')}`;
+	return message || details.join('; ') || undefined;
 }
 
 export function validateDateFormat(value: string, fieldName: string): void {

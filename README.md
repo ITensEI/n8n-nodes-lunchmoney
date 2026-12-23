@@ -10,7 +10,7 @@ Lunch Money is a personal finance and budgeting tool. This node lets you automat
 
 ## Features
 
-- Covers every endpoint in the latest stable Lunch Money v2 API spec
+- Covers every endpoint of the Lunch Money v2 API spec version it is generated from (see `.spec-version`)
 - **Mock server toggle** in credentials — test safely without touching real data
 - Credential test built-in (calls `/me` to verify your token)
 - All operations and parameters configurable through the n8n UI
@@ -22,7 +22,9 @@ Resources: User, Category, Transaction, Tag, Recurring Item, Budget, Manual Acco
 
 The operations follow the upstream spec and change as it does, so they are not listed here. To see the current set, open the node's **Operation** dropdown in n8n, or read `lm-endpoints.json` (every endpoint in the synced spec) and `.spec-version` (the spec version it was generated from).
 
-Transaction **Get Many** can return a selected limit or automatically retrieve every matching transaction across all available pages.
+Transaction **Get Many** can return a selected limit or automatically retrieve every matching transaction across all available pages. With **Return All** off, **Limit** and **Offset** are sent as the API's `limit` and `offset`; with it on, the node does the paging itself.
+
+Transaction **Update Many** and **Delete Many** gather the input items and send up to 500 per request; transaction **Create** has a **Create in Bulk** option.
 
 ## Prerequisites
 
@@ -73,14 +75,14 @@ To move from a GitHub install to the npm install, uninstall the GitHub copy, res
 
 1. In n8n, go to **Credentials → New → Lunch Money API**
 2. Enter your **API Token** (from Lunch Money → Settings → Developers)
-3. Toggle **Use Mock Server** on if you want to test against the static mock server instead of your real data — the mock accepts any token of 11+ characters
-4. Click **Test** to verify the connection
+3. Toggle **Use Mock Server** on if you want to test against the static mock server instead of your real data. The mock accepts any token, and the token in the credential is sent to the mock host, so give a mock credential a dummy token, not a real one
+4. Click **Test** to verify the connection. A test against the mock cannot detect a bad token
 
 ## API Reference
 
-- **v2 API Docs:** https://alpha.lunchmoney.dev/v2/docs
+- **v2 API Docs:** https://developers.lunchmoney.app/v2
 - **Live base URL:** `https://api.lunchmoney.dev/v2`
-- **Mock base URL:** `https://lm-v2-api-next-a7fabcab8e9a.herokuapp.com/v2/`
+- **Mock base URL:** `https://mock.lunchmoney.dev/v2`
 - **OpenAPI spec (npm):** [@lunch-money/v2-api-spec](https://www.npmjs.com/package/@lunch-money/v2-api-spec)
 
 ## Development

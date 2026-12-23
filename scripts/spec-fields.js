@@ -14,9 +14,23 @@ function resolveSchema(schema, root) {
 	if (schema.$ref) return resolveSchema(resolveRef(schema.$ref, root), root);
 
 	if (schema.allOf) {
-		const merged = Object.assign({}, ...schema.allOf.map((member) => resolveSchema(member, root)));
 		const { allOf, ...ownProperties } = schema;
-		return Object.assign(merged, ownProperties);
+		const members = [...allOf.map((member) => resolveSchema(member, root)), ownProperties];
+		const merged = Object.assign({}, ...members);
+		// Object.assign alone would keep only the last member's properties and
+		// required list, dropping e.g. the bulk update item's required `id`.
+		if (members.some((member) => member.properties)) {
+			merged.properties = {};
+			for (const member of members) {
+				for (const [name, property] of Object.entries(member.properties || {})) {
+					merged.properties[name] = { ...merged.properties[name], ...property };
+				}
+			}
+		}
+		if (members.some((member) => member.required)) {
+			merged.required = [...new Set(members.flatMap((member) => member.required || []))];
+		}
+		return merged;
 	}
 
 	return schema;
@@ -45,6 +59,7 @@ function extractSchemaFields(schema, root, arrayFieldName) {
 
 		if (resolvedProperty.format) field.format = resolvedProperty.format;
 		if (resolvedProperty.enum) field.enum = resolvedProperty.enum;
+		if (resolvedProperty.maxItems !== undefined) field.maxItems = resolvedProperty.maxItems;
 		if (resolvedProperty['x-updatable'] !== undefined) {
 			field.updatable = resolvedProperty['x-updatable'];
 		}
@@ -82,7 +97,13 @@ function specFieldCandidates(endpoint, operationOverride = {}) {
 		const arrayField = bodyProps.find((field) => field.name === bodyAdapter.arrayField);
 		if (arrayField && arrayField.itemProps) {
 			bodyProps = [
-				...arrayField.itemProps,
+				// The item's own ID is supplied by the node's resource ID field, and
+				// properties the API ignores are not offered as inputs.
+				...arrayField.itemProps.filter(
+					(field) =>
+						field.name !== bodyAdapter.idProperty &&
+						(field.updatable !== false || field.required),
+				),
 				...bodyProps.filter((field) => field.name !== bodyAdapter.arrayField),
 			];
 		}
@@ -96,6 +117,20 @@ function specFieldCandidates(endpoint, operationOverride = {}) {
 	}
 
 	return [...nonPathParams, ...bodyProps];
+}
+
+// Node options must be exactly the spec's enum. An options field without its own
+// list gets the values from the spec, so it cannot differ.
+function enumDiffers(specField, nodeField) {
+	const isOptions = nodeField.type === 'options';
+	if (!specField.enum) return isOptions;
+	if (!isOptions) return true;
+	if (!nodeField.options) return false;
+	const allowed = new Set(specField.enum);
+	return (
+		allowed.size !== new Set(nodeField.options).size ||
+		nodeField.options.some((value) => !allowed.has(value))
+	);
 }
 
 function computeFieldDivergence(endpoint, operationOverride, handlerOnlyFields) {
@@ -117,9 +152,24 @@ function computeFieldDivergence(endpoint, operationOverride, handlerOnlyFields) 
 		)
 		.map((field) => field.name);
 
-	if (missingFromOverride.length === 0 && staleInOverride.length === 0) return null;
+	// Path parameters are compared only when the node field keeps the spec's name.
+	const byName = new Map(overrideFields.map((field) => [field.name, field]));
+	const requiredNames = new Set((operationOverride.fields.required || []).map((field) => field.name));
+	const comparable = [
+		...candidates,
+		...endpoint.params.filter((param) => param.in === 'path'),
+	].filter((field) => byName.has(field.name));
+	const requiredMismatch = comparable
+		.filter((field) => !!field.required !== requiredNames.has(field.name))
+		.map((field) => field.name);
+	const enumMismatch = comparable
+		.filter((field) => enumDiffers(field, byName.get(field.name)))
+		.map((field) => field.name);
 
-	return { missingFromOverride, staleInOverride };
+	const divergence = { missingFromOverride, staleInOverride };
+	if (requiredMismatch.length) divergence.requiredMismatch = requiredMismatch;
+	if (enumMismatch.length) divergence.enumMismatch = enumMismatch;
+	return Object.values(divergence).some((names) => names.length) ? divergence : null;
 }
 
 module.exports = {

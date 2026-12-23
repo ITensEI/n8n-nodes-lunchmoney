@@ -39,6 +39,36 @@ function fieldNames(list) {
 	return list.map((f) => f.name).sort().join(',');
 }
 
+// Allowed values per field, with fields of list entries as "list.field".
+function allowedValues(fields, prefix = '') {
+	const values = new Map();
+	for (const field of fields) {
+		const name = prefix + field.name;
+		if (field.enum || field.itemEnum) values.set(name, field.enum || field.itemEnum);
+		for (const [key, list] of allowedValues(field.itemProps || [], `${name}.`)) values.set(key, list);
+	}
+	return values;
+}
+
+function diffValues(oldEndpoint, newEndpoint) {
+	const names = (endpoint) => [...endpoint.params, ...endpoint.bodyProps];
+	const before = allowedValues(names(oldEndpoint));
+	const after = allowedValues(names(newEndpoint));
+	const differences = [];
+	for (const name of new Set([...before.keys(), ...after.keys()])) {
+		const old = before.get(name);
+		const now = after.get(name);
+		if (!old || !now) {
+			differences.push({ name, limited: !!now });
+			continue;
+		}
+		const added = now.filter((value) => !old.includes(value));
+		const removed = old.filter((value) => !now.includes(value));
+		if (added.length || removed.length) differences.push({ name, added, removed });
+	}
+	return differences;
+}
+
 function diffEndpoints(oldEndpoints, newEndpoints) {
 	const oldById = new Map(oldEndpoints.map((e) => [e.operationId, e]));
 	const newById = new Map(newEndpoints.map((e) => [e.operationId, e]));
@@ -51,7 +81,8 @@ function diffEndpoints(oldEndpoints, newEndpoints) {
 		if (!oldEp) continue;
 		const paramsChanged = fieldNames(oldEp.params) !== fieldNames(newEp.params);
 		const bodyChanged = fieldNames(oldEp.bodyProps) !== fieldNames(newEp.bodyProps);
-		if (paramsChanged || bodyChanged) {
+		const values = diffValues(oldEp, newEp);
+		if (paramsChanged || bodyChanged || values.length) {
 			changed.push({
 				operationId: id,
 				method: newEp.method,
@@ -60,6 +91,7 @@ function diffEndpoints(oldEndpoints, newEndpoints) {
 				paramsAfter: newEp.params.map((p) => p.name),
 				bodyBefore: oldEp.bodyProps.map((p) => p.name),
 				bodyAfter: newEp.bodyProps.map((p) => p.name),
+				values,
 			});
 		}
 	}
@@ -92,6 +124,24 @@ function formatAddedEndpoint(endpoint, generatedOperation, operationOverride) {
 	return `- ${operationLabel} - not wired to any resource. Add a tag mapping in \`overrides.json\` if it belongs in the node.\n`;
 }
 
+function formatChangedEndpoint(c) {
+	let md = `- **${c.operationId}** (\`${c.method} ${c.path}\`)\n`;
+	if (c.paramsBefore.join() !== c.paramsAfter.join()) {
+		md += `  - params: \`${c.paramsBefore.join(', ') || '(none)'}\` -> \`${c.paramsAfter.join(', ') || '(none)'}\`\n`;
+	}
+	if (c.bodyBefore.join() !== c.bodyAfter.join()) {
+		md += `  - body: \`${c.bodyBefore.join(', ') || '(none)'}\` -> \`${c.bodyAfter.join(', ') || '(none)'}\`\n`;
+	}
+	for (const { name, limited, added, removed } of c.values) {
+		const parts = [];
+		if (limited !== undefined) parts.push(limited ? 'the spec now limits them' : 'the spec no longer limits them');
+		if (added && added.length) parts.push(`added \`${added.join(', ')}\``);
+		if (removed && removed.length) parts.push(`removed \`${removed.join(', ')}\``);
+		md += `  - \`${name}\` values: ${parts.join('; ')}\n`;
+	}
+	return md;
+}
+
 function main() {
 	const specVersion = fs.readFileSync(path.join(REPO_ROOT, '.spec-version'), 'utf8').trim();
 	const { endpoints } = readJson(path.join(REPO_ROOT, 'lm-endpoints.json'));
@@ -122,16 +172,8 @@ function main() {
 	}
 
 	if (changed.length) {
-		md += `### Changed parameters on existing spec endpoints (${changed.length})\n\n`;
-		for (const c of changed) {
-			md += `- **${c.operationId}** (\`${c.method} ${c.path}\`)\n`;
-			if (c.paramsBefore.join() !== c.paramsAfter.join()) {
-				md += `  - params: \`${c.paramsBefore.join(', ') || '(none)'}\` -> \`${c.paramsAfter.join(', ') || '(none)'}\`\n`;
-			}
-			if (c.bodyBefore.join() !== c.bodyAfter.join()) {
-				md += `  - body: \`${c.bodyBefore.join(', ') || '(none)'}\` -> \`${c.bodyAfter.join(', ') || '(none)'}\`\n`;
-			}
-		}
+		md += `### Changed parameters or allowed values on existing spec endpoints (${changed.length})\n\n`;
+		for (const c of changed) md += formatChangedEndpoint(c);
 		md += '\n';
 	}
 
@@ -162,4 +204,4 @@ if (require.main === module) {
 	main();
 }
 
-module.exports = { formatAddedEndpoint, releaseType };
+module.exports = { diffEndpoints, formatAddedEndpoint, formatChangedEndpoint, releaseType };

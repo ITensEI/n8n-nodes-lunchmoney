@@ -8,7 +8,7 @@ const { endpoints } = JSON.parse(
 const overrides = JSON.parse(
 	fs.readFileSync(process.env.LM_OVERRIDES_PATH || path.join(__dirname, '..', 'overrides.json'), 'utf8'),
 );
-const { computeFieldDivergence, specFieldCandidates } = require('./spec-fields');
+const { computeFieldDivergence, fillSpecOptions, specFieldCandidates } = require('./spec-fields');
 
 // An override with neither key would never be compared with the spec, so a spec
 // change on that operation would go unflagged. Checked before anything is written.
@@ -80,6 +80,7 @@ function deriveOperationDisplay(endpoint) {
 
 function deriveFieldType(specField) {
 	if (specField.enum) return 'options';
+	if (specField.itemEnum) return 'multiOptions';
 	if (specField.type === 'boolean') return 'boolean';
 	if (specField.type === 'array' || specField.type === 'object') return 'json';
 	return 'string';
@@ -92,7 +93,8 @@ function deriveField(specField) {
 		type: deriveFieldType(specField),
 		desc: specField.description || '',
 	};
-	if (specField.enum) field.options = specField.enum;
+	const values = specField.enum || specField.itemEnum;
+	if (values) field.options = values;
 	return field;
 }
 
@@ -131,24 +133,6 @@ function numericFieldsFor(endpoint, override) {
 		if (field.type === 'integer' || field.type === 'number') numeric[field.name] = field.type;
 	}
 	return numeric;
-}
-
-// An options field without its own list offers the spec's enum.
-function withSpecOptions(endpoint, override) {
-	const candidates = specFieldCandidates(endpoint, override);
-	const fill = (field) => {
-		if (field.type !== 'options' || field.options) return field;
-		const specField = candidates.find((candidate) => candidate.name === field.name);
-		if (!specField || !specField.enum) {
-			console.error(`ERROR: ${endpoint.operationId}.${field.name} has no options and the spec has no enum for it`);
-			process.exit(1);
-		}
-		return { ...field, options: specField.enum };
-	};
-	const fields = { ...override.fields };
-	if (fields.required) fields.required = fields.required.map(fill);
-	if (fields.optional) fields.optional = fields.optional.map(fill);
-	return fields;
 }
 
 const newOperations = [];
@@ -194,7 +178,7 @@ for (const endpoint of endpoints) {
 	});
 
 	if (override && override.fields) {
-		FIELDS[resourceKey][value] = withSpecOptions(endpoint, override);
+		FIELDS[resourceKey][value] = fillSpecOptions(endpoint, override);
 
 		const divergence = computeFieldDivergence(
 			endpoint,
@@ -249,8 +233,8 @@ function toFieldProp(field, resource, operations) {
 		displayName: field.displayName,
 		name: field.name,
 		// number -> string: n8n always renders number fields as 0; use string for truly empty inputs
-		type: field.type === 'options' ? 'options' : field.type === 'json' ? 'json' : field.type === 'number' ? 'string' : field.type,
-		default: field.default !== undefined ? field.default : field.type === 'boolean' ? false : field.type === 'json' ? '[]' : '',
+		type: field.type === 'number' ? 'string' : field.type,
+		default: field.default !== undefined ? field.default : field.type === 'boolean' ? false : field.type === 'json' ? '[]' : field.type === 'multiOptions' ? [] : '',
 		description: field.desc,
 		displayOptions: {
 			show: {
@@ -261,7 +245,7 @@ function toFieldProp(field, resource, operations) {
 	};
 	if (field.required) prop.required = true;
 	if (field.placeholder) prop.placeholder = field.placeholder;
-	if (field.type === 'options' && field.options) {
+	if (field.options) {
 		prop.options = field.options.map(o => ({ name: o.charAt(0).toUpperCase() + o.slice(1).replace(/_/g, ' '), value: o }));
 	}
 	return prop;
@@ -426,12 +410,12 @@ function generateDescriptionFile(resourceKey) {
 					const o = {
 						displayName: f.displayName,
 						name: f.name,
-						type: f.type === 'options' ? 'options' : f.type === 'number' ? 'string' : f.type,
-						default: f.type === 'boolean' ? false : '',
+						type: f.type === 'number' ? 'string' : f.type,
+						default: f.type === 'boolean' ? false : f.type === 'multiOptions' ? [] : '',
 						description: f.desc,
 					};
 					if (f.placeholder) o.placeholder = f.placeholder;
-					if (f.type === 'options' && f.options) {
+					if (f.options) {
 						o.options = f.options.map(ov => ({
 							name: ov.charAt(0).toUpperCase() + ov.slice(1).replace(/_/g, ' '),
 							value: ov,
@@ -536,6 +520,8 @@ function generateMainNode(resources) {
 		},
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
+		// n8n offers a node to agents only with this flag.
+		usableAsTool: true,
 		credentials: [
 			{
 				name: 'lunchMoneyApi',
@@ -771,11 +757,16 @@ function generateOperationHandler(resourceKey, op) {
 			if (hasOptional) {
 				code += `\t\t\t\t\t\tconst additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;\n`;
 				// Parse JSON fields in additionalFields
-				const jsonOptFields = bodyOptional.filter(f => f.type === 'json');
+				const jsonOptFields = bodyOptional.filter(f => ['json', 'multiOptions'].includes(f.type));
 				for (const f of jsonOptFields) {
 					code += `\t\t\t\t\t\tif (additionalFields.${f.name} && typeof additionalFields.${f.name} === 'string') {\n`;
 					code += `\t\t\t\t\t\t\ttry { additionalFields.${f.name} = JSON.parse(additionalFields.${f.name} as string); } catch { throw new Error('Invalid JSON in "${f.displayName}"'); }\n`;
 					code += `\t\t\t\t\t\t}\n`;
+				}
+				// Adding a list field without picking anything must not send an empty list,
+				// which would replace what the account has.
+				for (const f of bodyOptional.filter(f => f.type === 'multiOptions')) {
+					code += `\t\t\t\t\t\tif (Array.isArray(additionalFields.${f.name}) && additionalFields.${f.name}.length === 0) delete additionalFields.${f.name};\n`;
 				}
 				// Convert tag lists in additionalFields
 				if (bodyOptional.some(f => TAG_FIELDS.has(f.name))) {

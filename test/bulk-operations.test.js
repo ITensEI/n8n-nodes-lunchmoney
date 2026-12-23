@@ -130,6 +130,24 @@ for (const inBulk of [false, true]) {
 	});
 }
 
+test('Supported Currencies sends the picked codes, still reads JSON text, and drops an empty pick', async () => {
+	const settings = (value) => ({
+		resource: 'user',
+		operation: 'updateAccountSettings',
+		additionalFields: { locale: 'en-US', supported_currencies: value },
+	});
+	for (const [value, sent] of [
+		[['usd', 'cad'], ['usd', 'cad']],
+		['["usd"]', ['usd']],
+		[[], undefined],
+		['', undefined],
+	]) {
+		const { requests } = await run([settings(value)]);
+		assert.equal(requests[0].body.locale, 'en-US');
+		assert.deepEqual(requests[0].body.supported_currencies, sent);
+	}
+});
+
 const everyOption = {
 	apply_rules: true,
 	skip_duplicates: false,

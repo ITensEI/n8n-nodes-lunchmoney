@@ -59,6 +59,8 @@ function extractSchemaFields(schema, root, arrayFieldName) {
 
 		if (resolvedProperty.format) field.format = resolvedProperty.format;
 		if (resolvedProperty.enum) field.enum = resolvedProperty.enum;
+		const items = resolvedProperty.items && resolveSchema(resolvedProperty.items, root);
+		if (items && items.enum) field.itemEnum = items.enum;
 		if (resolvedProperty.maxItems !== undefined) field.maxItems = resolvedProperty.maxItems;
 		if (resolvedProperty['x-updatable'] !== undefined) {
 			field.updatable = resolvedProperty['x-updatable'];
@@ -119,14 +121,37 @@ function specFieldCandidates(endpoint, operationOverride = {}) {
 	return [...nonPathParams, ...bodyProps];
 }
 
-// Node options must be exactly the spec's enum. An options field without its own
-// list gets the values from the spec, so it cannot differ.
+// The node field type for the values the spec allows: one of a list, several of a
+// list, or anything.
+function listType(specField) {
+	if (specField.enum) return 'options';
+	return specField.itemEnum ? 'multiOptions' : null;
+}
+
+// An options field without its own list offers the spec's values. When the spec
+// has none any more it becomes text, so the sync still opens its PR, where
+// computeFieldDivergence reports it.
+function fillSpecOptions(endpoint, override) {
+	const candidates = specFieldCandidates(endpoint, override);
+	const fill = (field) => {
+		if (!['options', 'multiOptions'].includes(field.type) || field.options) return field;
+		const specField = candidates.find((candidate) => candidate.name === field.name);
+		if (!specField || listType(specField) !== field.type) return { ...field, type: 'string' };
+		return { ...field, options: specField.enum || specField.itemEnum };
+	};
+	const fields = { ...override.fields };
+	if (fields.required) fields.required = fields.required.map(fill);
+	if (fields.optional) fields.optional = fields.optional.map(fill);
+	return fields;
+}
+
+// Node options must be exactly the spec's values.
 function enumDiffers(specField, nodeField) {
-	const isOptions = nodeField.type === 'options';
-	if (!specField.enum) return isOptions;
-	if (!isOptions) return true;
+	const expected = listType(specField);
+	if (!expected) return ['options', 'multiOptions'].includes(nodeField.type);
+	if (nodeField.type !== expected) return true;
 	if (!nodeField.options) return false;
-	const allowed = new Set(specField.enum);
+	const allowed = new Set(specField.enum || specField.itemEnum);
 	return (
 		allowed.size !== new Set(nodeField.options).size ||
 		nodeField.options.some((value) => !allowed.has(value))
@@ -175,6 +200,7 @@ function computeFieldDivergence(endpoint, operationOverride, handlerOnlyFields) 
 module.exports = {
 	computeFieldDivergence,
 	extractBodyProps,
+	fillSpecOptions,
 	resolveSchema,
 	schemaType,
 	specFieldCandidates,

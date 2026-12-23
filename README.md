@@ -26,6 +26,10 @@ Transaction **Get Many** can return a selected limit or automatically retrieve e
 
 Transaction **Update Many** and **Delete Many** gather the input items and send up to 500 per request; transaction **Create** has a **Create in Bulk** option.
 
+## Use as an agent tool
+
+From version 1.2.1 the node can be attached as a tool to an n8n Agent and to the AI Agent node; no environment variable is needed on current n8n versions. Choose the resource and operation yourself, and let the model fill a value with an expression such as `{{ $fromAI('start_date', 'First day, YYYY-MM-DD', 'string') }}`. The model can only fill the fields you set up this way. Use a credential with **Use Mock Server** on to try an agent without your real data.
+
 ## Prerequisites
 
 - A self-hosted n8n instance for GitHub or unverified npm installation

@@ -1,5 +1,5 @@
 // Hand-written. Operations that send many input items in one request, and the
-// request-body conversions they share with the generated per-item operations.
+// conversions they share with the generated per-item operations.
 import { NodeOperationError } from 'n8n-workflow';
 import type {
 	IDataObject,
@@ -57,8 +57,8 @@ function parseId(value: unknown, what = 'Transaction ID must be a whole number')
 	return id;
 }
 
-// One ID, a comma-separated list, or an array from an expression.
-function parseIdList(value: unknown): number[] {
+// One ID, a comma-separated list, or an array from an expression. Repeats are kept.
+export function parseIdList(value: unknown): number[] {
 	let parts: unknown[];
 	if (Array.isArray(value)) parts = value;
 	else if (typeof value === 'string') parts = value.split(',').filter((part) => part.trim() !== '');
@@ -66,7 +66,7 @@ function parseIdList(value: unknown): number[] {
 	if (parts.length === 0 || parts[0] === undefined || parts[0] === '') {
 		throw new Error('No Transaction ID given');
 	}
-	return [...new Set(parts.map((part) => parseId(part)))];
+	return parts.map((part) => parseId(part));
 }
 
 // A number, a comma-separated text, or an array from an expression. An empty
@@ -82,8 +82,21 @@ function parseTagIds(value: unknown, name: string): number[] {
 	return parts.map((part) => parseId(part, what));
 }
 
-// Like the single Create and Update operations, except that tag lists are parsed
-// strictly: text that is not a list of IDs is an error, never an empty list.
+// Replaces the tag fields with ID lists, in place. Text that is not a list of IDs
+// is an error, never an empty list.
+export function parseTagFields(fields: IDataObject): void {
+	for (const name of ['tag_ids', 'additional_tag_ids']) {
+		const value = fields[name];
+		// null is passed on as it is, and empty text is dropped as unset.
+		if (value === undefined || value === null) continue;
+		if (typeof value === 'string' && value.trim() === '') {
+			delete fields[name];
+			continue;
+		}
+		fields[name] = parseTagIds(value, name);
+	}
+}
+
 function transactionFields(additionalFields: IDataObject): IDataObject {
 	const fields: IDataObject = { ...additionalFields };
 	if (fields.custom_metadata && typeof fields.custom_metadata === 'string') {
@@ -93,16 +106,7 @@ function transactionFields(additionalFields: IDataObject): IDataObject {
 			throw new Error('Invalid JSON in "Custom Metadata (JSON)"');
 		}
 	}
-	for (const name of ['tag_ids', 'additional_tag_ids']) {
-		const value = fields[name];
-		// null is passed on as it is, and empty text is dropped below as unset.
-		if (value === undefined || value === null) continue;
-		if (typeof value === 'string' && value.trim() === '') {
-			delete fields[name];
-			continue;
-		}
-		fields[name] = parseTagIds(value, name);
-	}
+	parseTagFields(fields);
 	for (const name of Object.keys(fields)) {
 		if (fields[name] === '' || fields[name] === undefined) delete fields[name];
 	}
@@ -270,9 +274,9 @@ export async function deleteManyInBulk(
 	this: IExecuteFunctions,
 	options: BulkOptions,
 ): Promise<INodeExecutionData[]> {
-	const { ready, failed } = prepareItems(this, (item) =>
-		parseIdList(this.getNodeParameter('ids', item)),
-	);
+	const { ready, failed } = prepareItems(this, (item) => [
+		...new Set(parseIdList(this.getNodeParameter('ids', item))),
+	]);
 
 	// Batches are cut from the combined, de-duplicated IDs, not from the items.
 	const allIds = [...new Set(ready.flatMap((entry) => entry.value))];

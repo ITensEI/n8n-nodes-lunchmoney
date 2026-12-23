@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.coerceNumericFields = coerceNumericFields;
+exports.parseIdList = parseIdList;
+exports.parseTagFields = parseTagFields;
 exports.createInBulk = createInBulk;
 exports.updateManyInBulk = updateManyInBulk;
 exports.deleteManyInBulk = deleteManyInBulk;
@@ -37,7 +39,7 @@ function parseIdList(value) {
     if (parts.length === 0 || parts[0] === undefined || parts[0] === '') {
         throw new Error('No Transaction ID given');
     }
-    return [...new Set(parts.map((part) => parseId(part)))];
+    return parts.map((part) => parseId(part));
 }
 function parseTagIds(value, name) {
     const what = `Tag IDs (${name}) must be whole numbers`;
@@ -53,16 +55,7 @@ function parseTagIds(value, name) {
         parts = [value];
     return parts.map((part) => parseId(part, what));
 }
-function transactionFields(additionalFields) {
-    const fields = { ...additionalFields };
-    if (fields.custom_metadata && typeof fields.custom_metadata === 'string') {
-        try {
-            fields.custom_metadata = JSON.parse(fields.custom_metadata);
-        }
-        catch {
-            throw new Error('Invalid JSON in "Custom Metadata (JSON)"');
-        }
-    }
+function parseTagFields(fields) {
     for (const name of ['tag_ids', 'additional_tag_ids']) {
         const value = fields[name];
         if (value === undefined || value === null)
@@ -73,6 +66,18 @@ function transactionFields(additionalFields) {
         }
         fields[name] = parseTagIds(value, name);
     }
+}
+function transactionFields(additionalFields) {
+    const fields = { ...additionalFields };
+    if (fields.custom_metadata && typeof fields.custom_metadata === 'string') {
+        try {
+            fields.custom_metadata = JSON.parse(fields.custom_metadata);
+        }
+        catch {
+            throw new Error('Invalid JSON in "Custom Metadata (JSON)"');
+        }
+    }
+    parseTagFields(fields);
     for (const name of Object.keys(fields)) {
         if (fields[name] === '' || fields[name] === undefined)
             delete fields[name];
@@ -209,7 +214,9 @@ async function updateManyInBulk(options) {
     return inInputOrder(results);
 }
 async function deleteManyInBulk(options) {
-    const { ready, failed } = prepareItems(this, (item) => parseIdList(this.getNodeParameter('ids', item)));
+    const { ready, failed } = prepareItems(this, (item) => [
+        ...new Set(parseIdList(this.getNodeParameter('ids', item))),
+    ]);
     const allIds = [...new Set(ready.flatMap((entry) => entry.value))];
     const notDeleted = new Map();
     let done = 0;

@@ -12,6 +12,8 @@ export interface CreateInBulkOptions extends UpdateManyOptions {
     requestFields: Record<string, string>;
 }
 export declare function coerceNumericFields(body: IDataObject, fields: NumericFields): void;
+export declare function parseIdList(value: unknown): number[];
+export declare function parseTagFields(fields: IDataObject): void;
 export declare function createInBulk(this: IExecuteFunctions, options: CreateInBulkOptions): Promise<INodeExecutionData[]>;
 export declare function updateManyInBulk(this: IExecuteFunctions, options: UpdateManyOptions): Promise<INodeExecutionData[]>;
 export declare function deleteManyInBulk(this: IExecuteFunctions, options: BulkOptions): Promise<INodeExecutionData[]>;

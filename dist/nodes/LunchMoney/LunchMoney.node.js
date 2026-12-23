@@ -234,9 +234,7 @@ class LunchMoney {
                                 throw new Error('Invalid JSON in "Custom Metadata (JSON)"');
                             }
                         }
-                        if (additionalFields.tag_ids) {
-                            additionalFields.tag_ids = additionalFields.tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
+                        (0, BulkFunctions_1.parseTagFields)(additionalFields);
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -262,12 +260,9 @@ class LunchMoney {
                         const body = {};
                         body.date = this.getNodeParameter('date', i);
                         body.payee = this.getNodeParameter('payee', i);
-                        const idsStr = this.getNodeParameter('ids', i);
-                        body.ids = idsStr.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+                        body.ids = (0, BulkFunctions_1.parseIdList)(this.getNodeParameter('ids', i));
                         const additionalFields = this.getNodeParameter('additionalFields', i, {});
-                        if (additionalFields.tag_ids) {
-                            additionalFields.tag_ids = additionalFields.tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
+                        (0, BulkFunctions_1.parseTagFields)(additionalFields);
                         for (const k of Object.keys(additionalFields)) {
                             if (additionalFields[k] === '')
                                 delete additionalFields[k];
@@ -349,12 +344,7 @@ class LunchMoney {
                                 throw new Error('Invalid JSON in "Custom Metadata (JSON)"');
                             }
                         }
-                        if (additionalFields.tag_ids) {
-                            additionalFields.tag_ids = additionalFields.tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
-                        if (additionalFields.additional_tag_ids) {
-                            additionalFields.additional_tag_ids = additionalFields.additional_tag_ids.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-                        }
+                        (0, BulkFunctions_1.parseTagFields)(additionalFields);
                         const mutationQs = {};
                         if (additionalFields.update_balance !== undefined) {
                             mutationQs.update_balance = additionalFields.update_balance;

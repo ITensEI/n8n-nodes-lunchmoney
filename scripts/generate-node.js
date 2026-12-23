@@ -486,6 +486,8 @@ function generateMainNode(resources) {
 		}
 	}
 	bulkImports.add('coerceNumericFields');
+	bulkImports.add('parseIdList');
+	bulkImports.add('parseTagFields');
 	imports = imports.replace(
 		`} from './GenericFunctions';\n`,
 		`} from './GenericFunctions';\nimport {\n\t${[...bulkImports].sort().join(',\n\t')},\n} from './BulkFunctions';\n`,
@@ -683,8 +685,8 @@ function generateOperationHandler(resourceKey, op) {
 		return code;
 	}
 
-	// Array fields that must be converted from comma-separated strings to int arrays
-	const ARRAY_INT_FIELDS = new Set(['ids', 'tag_ids', 'additional_tag_ids']);
+	// ID list fields, parsed by the strict helpers in BulkFunctions
+	const TAG_FIELDS = new Set(['tag_ids', 'additional_tag_ids']);
 
 	// Fields that are query params even on PUT/POST (e.g. update_balance on PUT /transactions/{id})
 	const QS_ON_MUTATION = new Set(['update_balance']);
@@ -719,9 +721,8 @@ function generateOperationHandler(resourceKey, op) {
 						const varName = f.name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 						code += `\t\t\t\t\t\tconst ${varName}Raw = this.getNodeParameter('${f.name}', i) as string;\n`;
 						code += `\t\t\t\t\t\ttry { body.${apiKey} = JSON.parse(${varName}Raw); } catch { throw new Error('Invalid JSON in "${f.displayName}"'); }\n`;
-					} else if (ARRAY_INT_FIELDS.has(f.name)) {
-						code += `\t\t\t\t\t\tconst ${f.name}Str = this.getNodeParameter('${f.name}', i) as string;\n`;
-						code += `\t\t\t\t\t\tbody.${f.name} = ${f.name}Str.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));\n`;
+					} else if (f.name === 'ids') {
+						code += `\t\t\t\t\t\tbody.${f.name} = parseIdList(this.getNodeParameter('${f.name}', i));\n`;
 					} else {
 						code += `\t\t\t\t\t\tbody.${f.name} = this.getNodeParameter('${f.name}', i);\n`;
 					}
@@ -737,12 +738,9 @@ function generateOperationHandler(resourceKey, op) {
 					code += `\t\t\t\t\t\t\ttry { additionalFields.${f.name} = JSON.parse(additionalFields.${f.name} as string); } catch { throw new Error('Invalid JSON in "${f.displayName}"'); }\n`;
 					code += `\t\t\t\t\t\t}\n`;
 				}
-				// Convert any comma-separated array fields in additionalFields
-				const arrayOptFields = bodyOptional.filter(f => ARRAY_INT_FIELDS.has(f.name));
-				for (const f of arrayOptFields) {
-					code += `\t\t\t\t\t\tif (additionalFields.${f.name}) {\n`;
-					code += `\t\t\t\t\t\t\tadditionalFields.${f.name} = (additionalFields.${f.name} as string).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));\n`;
-					code += `\t\t\t\t\t\t}\n`;
+				// Convert tag lists in additionalFields
+				if (bodyOptional.some(f => TAG_FIELDS.has(f.name))) {
+					code += `\t\t\t\t\t\tparseTagFields(additionalFields);\n`;
 				}
 				// Hoist query-string-only fields out of body
 				const qsOptFields = bodyOptional.filter(f => QS_ON_MUTATION.has(f.name));

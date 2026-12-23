@@ -16,6 +16,8 @@ import {
 	coerceNumericFields,
 	createInBulk,
 	deleteManyInBulk,
+	parseIdList,
+	parseTagFields,
 	updateManyInBulk,
 } from './BulkFunctions';
 
@@ -247,9 +249,7 @@ export class LunchMoney implements INodeType {
 						if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
 							try { additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata as string); } catch { throw new Error('Invalid JSON in "Custom Metadata (JSON)"'); }
 						}
-						if (additionalFields.tag_ids) {
-							additionalFields.tag_ids = (additionalFields.tag_ids as string).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-						}
+						parseTagFields(additionalFields);
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						coerceNumericFields(body, { category_id: 'integer', manual_account_id: 'integer', plaid_account_id: 'integer', recurring_id: 'integer' });
@@ -264,12 +264,9 @@ export class LunchMoney implements INodeType {
 						const body: IDataObject = {};
 						body.date = this.getNodeParameter('date', i);
 						body.payee = this.getNodeParameter('payee', i);
-						const idsStr = this.getNodeParameter('ids', i) as string;
-						body.ids = idsStr.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+						body.ids = parseIdList(this.getNodeParameter('ids', i));
 						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
-						if (additionalFields.tag_ids) {
-							additionalFields.tag_ids = (additionalFields.tag_ids as string).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-						}
+						parseTagFields(additionalFields);
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }
 						Object.assign(body, additionalFields);
 						coerceNumericFields(body, { category_id: 'integer' });
@@ -340,12 +337,7 @@ export class LunchMoney implements INodeType {
 						if (additionalFields.custom_metadata && typeof additionalFields.custom_metadata === 'string') {
 							try { additionalFields.custom_metadata = JSON.parse(additionalFields.custom_metadata as string); } catch { throw new Error('Invalid JSON in "Custom Metadata (JSON)"'); }
 						}
-						if (additionalFields.tag_ids) {
-							additionalFields.tag_ids = (additionalFields.tag_ids as string).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-						}
-						if (additionalFields.additional_tag_ids) {
-							additionalFields.additional_tag_ids = (additionalFields.additional_tag_ids as string).split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-						}
+						parseTagFields(additionalFields);
 						const mutationQs: IDataObject = {};
 						if (additionalFields.update_balance !== undefined) { mutationQs.update_balance = additionalFields.update_balance; delete additionalFields.update_balance; }
 						for (const k of Object.keys(additionalFields)) { if (additionalFields[k] === '') delete additionalFields[k]; }

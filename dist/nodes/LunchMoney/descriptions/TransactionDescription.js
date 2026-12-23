@@ -85,6 +85,18 @@ exports.transactionOperations = [
                 description: 'Upload an attachment to a transaction',
                 action: 'Upload a transaction attachment',
             },
+            {
+                name: 'Update Many',
+                value: 'updateMany',
+                description: 'Update several transactions, one per input item',
+                action: 'Update many transactions',
+            },
+            {
+                name: 'Delete Many',
+                value: 'deleteMany',
+                description: 'Delete several transactions. This cannot be undone.',
+                action: 'Delete many transactions',
+            },
         ],
         default: 'create',
     },
@@ -103,6 +115,7 @@ exports.transactionFields = [
                     "transaction"
                 ],
                 "operation": [
+                    "updateMany",
                     "get",
                     "update",
                     "delete",
@@ -167,6 +180,24 @@ exports.transactionFields = [
             }
         },
         "required": true
+    },
+    {
+        "displayName": "Create in Bulk",
+        "name": "createInBulk",
+        "type": "boolean",
+        "noDataExpression": true,
+        "default": false,
+        "description": "Whether to send all input items together, up to 500 transactions per request, instead of one request per item. Apply Rules, Skip Duplicates and Skip Balance Update must then be the same on every item. Returns one item per request.",
+        "displayOptions": {
+            "show": {
+                "resource": [
+                    "transaction"
+                ],
+                "operation": [
+                    "create"
+                ]
+            }
+        }
     },
     {
         "displayName": "Additional Fields",
@@ -443,6 +474,32 @@ exports.transactionFields = [
             }
         },
         "required": true
+    },
+    {
+        "displayName": "Additional Fields",
+        "name": "additionalFields",
+        "type": "collection",
+        "placeholder": "Add Field",
+        "default": {},
+        "displayOptions": {
+            "show": {
+                "resource": [
+                    "transaction"
+                ],
+                "operation": [
+                    "get"
+                ]
+            }
+        },
+        "options": [
+            {
+                "displayName": "Include Files",
+                "name": "include_files",
+                "type": "boolean",
+                "default": false,
+                "description": "Whether to include the files attached to the transaction. The API includes them when this option is not added."
+            }
+        ]
     },
     {
         "displayName": "File ID",
@@ -879,6 +936,151 @@ exports.transactionFields = [
                 "description": "Optional notes about the file."
             }
         ]
+    },
+    {
+        "displayName": "Additional Fields",
+        "name": "additionalFields",
+        "type": "collection",
+        "placeholder": "Add Field",
+        "default": {},
+        "displayOptions": {
+            "show": {
+                "resource": [
+                    "transaction"
+                ],
+                "operation": [
+                    "updateMany"
+                ]
+            }
+        },
+        "options": [
+            {
+                "displayName": "Date",
+                "name": "date",
+                "type": "string",
+                "default": "",
+                "description": "Date of the transaction in ISO 8601 format (YYYY-MM-DD)."
+            },
+            {
+                "displayName": "Amount",
+                "name": "amount",
+                "type": "string",
+                "default": "",
+                "description": "Numeric amount without currency symbol."
+            },
+            {
+                "displayName": "Payee",
+                "name": "payee",
+                "type": "string",
+                "default": "",
+                "description": "New payee for the transaction."
+            },
+            {
+                "displayName": "Currency",
+                "name": "currency",
+                "type": "string",
+                "default": "",
+                "description": "Three-letter lowercase ISO 4217 currency code."
+            },
+            {
+                "displayName": "Category ID",
+                "name": "category_id",
+                "type": "string",
+                "default": "",
+                "description": "Category to assign. Pass null from an expression to clear."
+            },
+            {
+                "displayName": "Notes",
+                "name": "notes",
+                "type": "string",
+                "default": "",
+                "description": "New notes. Pass null from an expression to clear."
+            },
+            {
+                "displayName": "Status",
+                "name": "status",
+                "type": "options",
+                "default": "",
+                "description": "Transaction status.",
+                "options": [
+                    {
+                        "name": "Reviewed",
+                        "value": "reviewed"
+                    },
+                    {
+                        "name": "Unreviewed",
+                        "value": "unreviewed"
+                    }
+                ]
+            },
+            {
+                "displayName": "Recurring Item ID",
+                "name": "recurring_id",
+                "type": "string",
+                "default": "",
+                "description": "ID of a recurring item to associate. Pass null from an expression to clear."
+            },
+            {
+                "displayName": "Tag IDs (replace)",
+                "name": "tag_ids",
+                "type": "string",
+                "default": "",
+                "description": "Comma-separated tag IDs. Overwrites any existing tags on the transaction."
+            },
+            {
+                "displayName": "Tag IDs (add)",
+                "name": "additional_tag_ids",
+                "type": "string",
+                "default": "",
+                "description": "Comma-separated tag IDs to add without replacing existing tags."
+            },
+            {
+                "displayName": "External ID",
+                "name": "external_id",
+                "type": "string",
+                "default": "",
+                "description": "User-defined external ID (requires manual_account_id)."
+            },
+            {
+                "displayName": "Manual Account ID",
+                "name": "manual_account_id",
+                "type": "string",
+                "default": "",
+                "description": "ID of the manual account. Pass null from an expression to disassociate."
+            },
+            {
+                "displayName": "Plaid Account ID",
+                "name": "plaid_account_id",
+                "type": "string",
+                "default": "",
+                "description": "ID of the Plaid account to associate. If set, manual_account_id may not also be set."
+            },
+            {
+                "displayName": "Custom Metadata (JSON)",
+                "name": "custom_metadata",
+                "type": "json",
+                "default": "",
+                "description": "User-defined JSON data to set. Pass null from an expression to clear."
+            }
+        ]
+    },
+    {
+        "displayName": "Transaction IDs",
+        "name": "ids",
+        "type": "string",
+        "default": "",
+        "description": "One transaction ID, a comma-separated list, or an array from an expression. The IDs from all input items are combined, up to 500 per request. The delete cannot be undone.",
+        "displayOptions": {
+            "show": {
+                "resource": [
+                    "transaction"
+                ],
+                "operation": [
+                    "deleteMany"
+                ]
+            }
+        },
+        "required": true
     },
 ];
 //# sourceMappingURL=TransactionDescription.js.map

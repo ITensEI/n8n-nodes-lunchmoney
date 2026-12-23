@@ -868,7 +868,7 @@ function generateCodex() {
 		categories: ['Finance & Accounting'],
 		resources: {
 			primaryDocumentation: [
-				{ url: 'https://developers.lunchmoney.app/introduction' },
+				{ url: 'https://developers.lunchmoney.app/v2' },
 			],
 		},
 		alias: ['lunch money', 'finance', 'budget', 'transactions', 'personal finance'],

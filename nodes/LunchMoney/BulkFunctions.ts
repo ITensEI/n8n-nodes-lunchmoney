@@ -48,11 +48,11 @@ export function coerceNumericFields(body: IDataObject, fields: NumericFields): v
 }
 
 // Strict on purpose: parseInt would read "12a" as 12 and act on the wrong transaction.
-function parseId(value: unknown): number {
+function parseId(value: unknown, what = 'Transaction ID must be a whole number'): number {
 	const text = typeof value === 'string' ? value.trim() : '';
 	const id = typeof value === 'number' ? value : /^\d+$/.test(text) ? Number(text) : NaN;
 	if (!Number.isSafeInteger(id) || id < 0) {
-		throw new Error(`Transaction ID must be a whole number, got ${JSON.stringify(value) ?? 'nothing'}`);
+		throw new Error(`${what}, got ${JSON.stringify(value) ?? 'nothing'}`);
 	}
 	return id;
 }
@@ -66,10 +66,24 @@ function parseIdList(value: unknown): number[] {
 	if (parts.length === 0 || parts[0] === undefined || parts[0] === '') {
 		throw new Error('No Transaction ID given');
 	}
-	return [...new Set(parts.map(parseId))];
+	return [...new Set(parts.map((part) => parseId(part)))];
 }
 
-// The same handling as the single Create and Update operations.
+// A number, a comma-separated text, or an array from an expression. An empty
+// array is kept: on update it clears the tags.
+function parseTagIds(value: unknown, name: string): number[] {
+	const what = `Tag IDs (${name}) must be whole numbers`;
+	let parts: unknown[];
+	if (Array.isArray(value)) parts = value;
+	else if (typeof value === 'string') {
+		parts = value.split(',').filter((part) => part.trim() !== '');
+		if (parts.length === 0) throw new Error(`${what}, got ${JSON.stringify(value)}`);
+	} else parts = [value];
+	return parts.map((part) => parseId(part, what));
+}
+
+// Like the single Create and Update operations, except that tag lists are parsed
+// strictly: text that is not a list of IDs is an error, never an empty list.
 function transactionFields(additionalFields: IDataObject): IDataObject {
 	const fields: IDataObject = { ...additionalFields };
 	if (fields.custom_metadata && typeof fields.custom_metadata === 'string') {
@@ -80,12 +94,14 @@ function transactionFields(additionalFields: IDataObject): IDataObject {
 		}
 	}
 	for (const name of ['tag_ids', 'additional_tag_ids']) {
-		if (fields[name]) {
-			fields[name] = (fields[name] as string)
-				.split(',')
-				.map((part) => parseInt(part.trim(), 10))
-				.filter((id) => !isNaN(id));
+		const value = fields[name];
+		// null is passed on as it is, and empty text is dropped below as unset.
+		if (value === undefined || value === null) continue;
+		if (typeof value === 'string' && value.trim() === '') {
+			delete fields[name];
+			continue;
 		}
+		fields[name] = parseTagIds(value, name);
 	}
 	for (const name of Object.keys(fields)) {
 		if (fields[name] === '' || fields[name] === undefined) delete fields[name];
@@ -118,6 +134,16 @@ function prepareItems<T>(
 		}
 	}
 	return { ready, failed };
+}
+
+// Earlier batches stay applied, so a re-run would repeat them. The message of the
+// same error object is extended.
+function noteProgress(error: unknown, done: number, verb: string): unknown {
+	if (done > 0) {
+		(error as Error).message +=
+			` (${done} transaction(s) were already ${verb} by earlier requests and are not rolled back)`;
+	}
+	return error;
 }
 
 function inBatches<T>(entries: T[], size: number): T[][] {
@@ -164,6 +190,7 @@ export async function createInBulk(
 	}
 
 	const results = [...failed].map(([item, message]) => errorItem(message, item));
+	let done = 0;
 	for (const batch of inBatches(ready, options.batchSize)) {
 		try {
 			const response = (await lunchMoneyApiRequest.call(this, options.method, options.path, {
@@ -171,8 +198,10 @@ export async function createInBulk(
 				...batch[0].value.request,
 			})) as IDataObject;
 			results.push({ json: response, pairedItem: batch.map(({ item }) => ({ item })) });
+			// Skipped duplicates are not in the list, so count what came back.
+			done += Array.isArray(response?.transactions) ? response.transactions.length : batch.length;
 		} catch (error) {
-			if (!this.continueOnFail()) throw error;
+			if (!this.continueOnFail()) throw noteProgress(error, done, 'created');
 			results.push(...batch.map(({ item }) => errorItem((error as Error).message, item)));
 		}
 	}
@@ -200,20 +229,29 @@ export async function updateManyInBulk(
 	});
 
 	const results = [...failed].map(([item, message]) => errorItem(message, item));
+	let done = 0;
 	for (const batch of inBatches(ready, options.batchSize)) {
 		try {
 			const response = (await lunchMoneyApiRequest.call(this, options.method, options.path, {
 				transactions: batch.map((entry) => entry.value),
-			})) as IDataObject;
-			for (const transaction of response.transactions as IDataObject[]) {
+			})) as IDataObject | undefined;
+			done += batch.length;
+			const wholeBatch = batch.map((entry) => ({ item: entry.item }));
+			const transactions = response?.transactions;
+			// The write worked, so an unexpected shape is returned rather than thrown on.
+			if (!Array.isArray(transactions)) {
+				results.push({ json: response ?? {}, pairedItem: wholeBatch });
+				continue;
+			}
+			for (const transaction of transactions as IDataObject[]) {
 				const item = seen.get(transaction.id as number);
 				results.push({
 					json: transaction,
-					pairedItem: item === undefined ? batch.map((entry) => ({ item: entry.item })) : { item },
+					pairedItem: item === undefined ? wholeBatch : { item },
 				});
 			}
 		} catch (error) {
-			if (!this.continueOnFail()) throw error;
+			if (!this.continueOnFail()) throw noteProgress(error, done, 'updated');
 			results.push(...batch.map(({ item }) => errorItem((error as Error).message, item)));
 		}
 	}
@@ -231,11 +269,13 @@ export async function deleteManyInBulk(
 	// Batches are cut from the combined, de-duplicated IDs, not from the items.
 	const allIds = [...new Set(ready.flatMap((entry) => entry.value))];
 	const notDeleted = new Map<number, string>();
+	let done = 0;
 	for (const batch of inBatches(allIds, options.batchSize)) {
 		try {
 			await lunchMoneyApiRequest.call(this, options.method, options.path, { ids: batch });
+			done += batch.length;
 		} catch (error) {
-			if (!this.continueOnFail()) throw error;
+			if (!this.continueOnFail()) throw noteProgress(error, done, 'deleted');
 			for (const id of batch) notDeleted.set(id, (error as Error).message);
 		}
 	}

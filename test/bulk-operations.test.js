@@ -369,3 +369,72 @@ test('Create Cryptocurrency posts the CoinGecko URL', async () => {
 	const { requests } = await run([{ resource: 'crypto', operation: 'createCryptocurrency', coingecko_url }]);
 	assert.deepEqual(requests[0], { method: 'POST', path: '/cryptocurrencies', qs: undefined, body: { coingecko_url } });
 });
+
+test('gathered operations reject tag text that is not a whole number', async () => {
+	for (const [name, value] of [
+		['tag_ids', 'abc'],
+		['tag_ids', '12a'],
+		['tag_ids', '1, 2b'],
+		['tag_ids', ','],
+		['tag_ids', [1, '']],
+		['tag_ids', true],
+		['additional_tag_ids', '1.5'],
+	]) {
+		for (const items of [[update(1, { [name]: value })], [create({ additionalFields: { [name]: value } })]]) {
+			await assert.rejects(
+				run(items, { respond: () => ({ transactions: [] }) }),
+				(error) =>
+					error.message.startsWith(`Item 0: Tag IDs (${name}) `) && error.requests.length === 0,
+				`accepted ${JSON.stringify(value)}`,
+			);
+		}
+	}
+});
+
+test('gathered operations take tag IDs as a number, text or array', async () => {
+	for (const [value, sent] of [
+		[5, [5]],
+		['1, 2,', [1, 2]],
+		[[3, '4'], [3, 4]],
+		[[], []],
+	]) {
+		const { requests } = await run([update(1, { tag_ids: value, additional_tag_ids: value })], {
+			respond: echoUpdate,
+		});
+		assert.deepEqual(requests[0].body.transactions, [{ id: 1, tag_ids: sent, additional_tag_ids: sent }]);
+	}
+	const { requests } = await run([update(1, { tag_ids: '', notes: 'n' })], { respond: echoUpdate });
+	assert.deepEqual(requests[0].body.transactions, [{ id: 1, notes: 'n' }]);
+});
+
+for (const [label, verb, build, respond] of [
+	['Create in Bulk', 'created', () => create(), (request) => ({ transactions: request.body.transactions })],
+	['Update Many', 'updated', (i) => update(i + 1), echoUpdate],
+	['Delete Many', 'deleted', (i) => remove(i + 1), () => undefined],
+]) {
+	test(`${label}: an error after a successful request says what was already ${verb}`, async () => {
+		const failure = async (failing) => {
+			try {
+				await run(many(2 * BATCH + 1, build), { respond: failRequest(failing, respond) });
+			} catch (error) {
+				return error;
+			}
+			assert.fail('did not throw');
+		};
+		const first = await failure(0);
+		assert.doesNotMatch(first.message, /already|rolled back/);
+		const third = await failure(2);
+		assert.equal(third.constructor.name, 'NodeApiError');
+		assert.ok(
+			third.message.endsWith(
+				` (${2 * BATCH} transaction(s) were already ${verb} by earlier requests and are not rolled back)`,
+			),
+			third.message,
+		);
+	});
+}
+
+test('Update Many returns a success response without a transactions list as it is', async () => {
+	const { output } = await run([update(1), update(2)], { respond: () => ({ ok: true }) });
+	assert.deepEqual(output, [{ json: { ok: true }, pairedItem: [{ item: 0 }, { item: 1 }] }]);
+});
